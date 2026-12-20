@@ -1,0 +1,21 @@
+-- Offline tests: the script's encryption, then a click-through on the game's own UI code.
+-- From the account_manager folder: lua5.1 tests/run.lua [a game's data/script folder]
+-- The default folder is the one this repo sits in; give another install's to test its UI code (5.76 and up).
+-- Writes only TEMP/account_manager_test_* files; never reads the real accounts.dat
+ROOT = arg[1] or ".."
+REPO = "./"
+BOX = (os.getenv("TEMP") or ".") .. "/account_manager_test_"
+
+local function clean()
+    for _, name in ipairs({ "account_manager_accounts.dat", "zips_am_accounts.dat" }) do os.remove(BOX .. name) end
+end
+
+clean()
+dofile("tests/env.lua")
+local write = io.write -- the game's UI code replaces print
+local cryptoPassed, cryptoFailed = dofile("tests/crypto.lua")
+write("encryption: " .. cryptoPassed .. " passed, " .. cryptoFailed .. " failed\n")
+local passed, failed = dofile("tests/walkthrough.lua")
+write("click-through on " .. ROOT .. ": " .. passed .. " passed, " .. failed .. " failed\n")
+clean()
+os.exit(cryptoFailed + failed == 0 and 0 or 1)

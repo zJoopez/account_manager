@@ -1,3 +1,7 @@
 # LF everywhere (the game reads either)
 * text=auto eol=lf
 *.tga binary
+# left out of the release zip (git archive)
+tests/ export-ignore
+.gitignore export-ignore
+.gitattributes export-ignore
