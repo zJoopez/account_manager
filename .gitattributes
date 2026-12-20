@@ -1,0 +1,3 @@
+# LF everywhere (the game reads either)
+* text=auto eol=lf
+*.tga binary
