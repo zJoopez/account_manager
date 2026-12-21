@@ -7,8 +7,7 @@
 -- The rest of the folder holds no accounts and is safe to share.
 require("toriui.uielement")
 
-local HOOK = "account_manager"
-local NAME = "account_manager"
+local NAME = "account_manager" -- the script's file and folder, and its hook set
 
 -- The game gives scripts no chunk names, so this file can't know its own path. Its folder is the one under
 -- data/script (or one level down: a zip unzipped into its own folder) that has this file
@@ -60,7 +59,7 @@ ACCOUNT_MANAGER = handle
 
 -- Encryption: SHA-256, its HMAC as cipher and check, PBKDF2 for the key. Plain Lua, the game has none of its own
 
-local band, bnot, bxor, ror, rshift, tobit = bit.band, bit.bnot, bit.bxor, bit.ror, bit.rshift, bit.tobit
+local band, bxor, ror, rshift, tobit = bit.band, bit.bxor, bit.ror, bit.rshift, bit.tobit
 
 local INITIAL = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 }
 local K = {
@@ -85,7 +84,7 @@ local function compress(state, w)
     end
     local a, b, c, d, e, f, g, h = unpack(state)
     for i = 1, 64 do
-        local t1 = h + bxor(ror(e, 6), ror(e, 11), ror(e, 25)) + bxor(band(e, f), band(bnot(e), g)) + K[i] + w[i]
+        local t1 = h + bxor(ror(e, 6), ror(e, 11), ror(e, 25)) + bxor(g, band(e, bxor(f, g))) + K[i] + w[i]
         local t2 = bxor(ror(a, 2), ror(a, 13), ror(a, 22)) + bxor(band(a, b), band(a, c), band(b, c))
         h, g, f, e, d, c, b, a = g, f, e, tobit(d + t1), c, b, a, tobit(t1 + t2)
     end
@@ -107,6 +106,20 @@ local function toBytes(words)
 end
 
 ---@param text string
+---@param at integer the block's first byte
+---@param mask integer? xored into every word
+---@return integer[] the block's 16 words
+local function toWords(text, at, mask)
+    local w = {}
+    for i = 1, 16 do
+        local a, b, c, d = text:byte(at + i * 4 - 4, at + i * 4 - 1)
+        local n = a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d
+        w[i] = mask and bxor(n, mask) or n
+    end
+    return w
+end
+
+---@param text string
 ---@param state integer[]? goes on from this state
 ---@param done integer? bytes that state has already taken
 ---@return integer[] words
@@ -114,14 +127,7 @@ local function digest(text, state, done)
     local size = #text + (done or 0)
     text = text .. "\128" .. ("\0"):rep((55 - size) % 64) .. toBytes({ 0, size * 8 })
     state = state or INITIAL
-    for at = 1, #text, 64 do
-        local w = {}
-        for i = 1, 16 do
-            local a, b, c, d = text:byte(at + i * 4 - 4, at + i * 4 - 1)
-            w[i] = a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d
-        end
-        state = compress(state, w)
-    end
+    for at = 1, #text, 64 do state = compress(state, toWords(text, at)) end
     return state
 end
 
@@ -134,22 +140,24 @@ end
 local function newMac(key)
     if #key > 64 then key = toBytes(digest(key)) end
     key = key .. ("\0"):rep(64 - #key)
-    local function start(mask)
-        local w = {}
-        for i = 1, 16 do
-            local a, b, c, d = key:byte(i * 4 - 3, i * 4)
-            w[i] = bxor(a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d, mask)
-        end
-        return compress(INITIAL, w)
-    end
-    return { inner = start(0x36363636), outer = start(0x5c5c5c5c) }
+    return {
+        inner = compress(INITIAL, toWords(key, 1, 0x36363636)),
+        outer = compress(INITIAL, toWords(key, 1, 0x5c5c5c5c)),
+    }
+end
+
+---@param mac Mac
+---@param text string
+---@return integer[] words
+local function signWords(mac, text)
+    return digest(toBytes(digest(text, mac.inner, 64)), mac.outer, 64)
 end
 
 ---@param mac Mac
 ---@param text string
 ---@return string
 local function sign(mac, text)
-    return toBytes(digest(toBytes(digest(text, mac.inner, 64)), mac.outer, 64))
+    return toBytes(signWords(mac, text))
 end
 
 ---A key from a password. The rounds only make it slow, for someone trying out passwords on a copied file
@@ -159,7 +167,7 @@ end
 ---@return string
 local function stretch(password, salt, rounds)
     local mac = newMac(password)
-    local u = digest(toBytes(digest(salt .. "\0\0\0\1", mac.inner, 64)), mac.outer, 64)
+    local u = signWords(mac, salt .. "\0\0\0\1")
     local key = { unpack(u) }
     ---the block of an 8 word message after the mac's own block
     local function block(m)
@@ -251,25 +259,29 @@ end
 
 local KEY = "toribash account manager"
 
+---Adds the key's bytes to the text's, or takes them away
+---@param text string
+---@param way 1|-1
+---@return string
+local function shiftByKey(text, way)
+    return (text:gsub("()(.)", function(i, char)
+        return string.char((char:byte() + way * KEY:byte((i - 1) % #KEY + 1)) % 256)
+    end))
+end
+
 ---The password as hex, so it can't be read at a glance. Not encryption: the game's login command needs the
 ---real password, so it has to be readable back
 ---@param text string
 ---@return string
 local function scramble(text)
-    return (text:gsub("()(.)", function(i, char)
-        return string.format("%02x", (char:byte() + KEY:byte((i - 1) % #KEY + 1)) % 256)
-    end))
+    return toHex(shiftByKey(text, 1))
 end
 
 ---@param hex string
 ---@return string? nil when it isn't scramble's
 local function unscramble(hex)
     if #hex % 2 == 1 or not hex:find("^%x+$") then return nil end
-    local i = 0
-    return (hex:gsub("%x%x", function(pair)
-        i = i + 1
-        return string.char((tonumber(pair, 16) - KEY:byte((i - 1) % #KEY + 1)) % 256)
-    end))
+    return shiftByKey(fromHex(hex), -1)
 end
 
 local function sortAccounts()
@@ -328,7 +340,7 @@ local function saveAccounts()
     return true
 end
 
----@param account SavedAccount
+---@param account SavedAccount?
 local function removeAccount(account)
     for i = #Manager.accounts, 1, -1 do
         if Manager.accounts[i] == account then table.remove(Manager.accounts, i) end
@@ -372,7 +384,7 @@ end
 ---@param y number
 ---@param w number
 ---@param h number
----@param label (string|fun(): string)? none: the icon
+---@param label string? none: the icon
 ---@param onClick function
 ---@param icon string?
 ---@return UIElement
@@ -387,11 +399,7 @@ local function addButton(parent, x, y, w, h, label, onClick, icon)
         shapeType = ROUNDED,
         rounded = 4,
     })
-    if type(label) == "function" then
-        button:addCustomDisplay(false, function()
-            button:uiText(label(), nil, nil, FONT, CENTERMID, SMALL_TEXT)
-        end)
-    elseif label then
+    if label then
         button:addAdaptedText(false, label, nil, nil, FONT, CENTERMID, SMALL_TEXT)
     elseif icon then
         local size = math.min(w, h) - 8
@@ -409,11 +417,9 @@ end
 ---@param text string
 ---@param align UIElementTextAlign
 ---@param scale number
----@return UIElement
 local function addText(parent, x, y, w, h, text, align, scale)
     local element = parent:addChild({ pos = { x, y }, size = { w, h } })
     element:addAdaptedText(true, text, nil, nil, FONT, align, scale)
-    return element
 end
 
 local window, area = TBMenu:spawnMoveableWindow({
@@ -443,9 +449,12 @@ local function releaseKeyboard()
     if dead then dead:disableMenuKeyboard() end
 end
 
----Remembers an overlay while it's open, so there's only one and it closes with the window
----@param overlay UIElement
-local function trackOverlay(overlay)
+---Opens the one overlay, none while another is open or a switch is on its way. It closes with the window
+---@param spawn fun(): UIElement
+---@return UIElement? overlay
+local function openOverlay(spawn)
+    if Manager.overlay or Manager.asked then return end
+    local overlay = spawn()
     Manager.overlay = overlay
     local gameKillAction = overlay.killAction
     overlay.killAction = function()
@@ -454,6 +463,15 @@ local function trackOverlay(overlay)
         releaseKeyboard()
         enable_camera_movement()
     end
+    return overlay
+end
+
+---@param question string
+---@param onYes function
+local function askFirst(question, onYes)
+    openOverlay(function()
+        return TBMenu:showConfirmationWindow(question, onYes, nil, nil, nil, TB_MENU_HUB_GLOBALID)
+    end)
 end
 
 ---@param field UIElement
@@ -472,7 +490,7 @@ local function maskField(field, isHidden)
     field:addCustomDisplay(true, function()
         if not isHidden() then return draw() end
         local text = field.textfieldstr[1]
-        field.textfieldstr[1] = ("*"):rep(utf8.len(text) or #text)
+        field.textfieldstr[1] = ("*"):rep(utf8.safe_len(text))
         local ok, err = pcall(draw)
         field.textfieldstr[1] = text
         if not ok then error(err) end
@@ -490,6 +508,24 @@ local function applyChange(message)
     setStatus(saved and message or "Couldn't write accounts.dat, not saved")
     refreshList()
     return saved
+end
+
+---Runs fn on the third frame, after what show puts on screen has been drawn: the game stands still during fn
+---@param fn function
+---@param show function?
+---@param waitWhile (fun(): boolean?)? holds the count back while it returns true
+local function afterDraw(fn, show, waitWhile)
+    local frames = 0
+    add_hook("draw2d", NAME, function()
+        if frames == 0 then
+            if waitWhile and waitWhile() then return end
+            if show then show() end
+        end
+        frames = frames + 1
+        if frames < 3 then return end
+        remove_hook("draw2d", NAME)
+        fn()
+    end)
 end
 
 ---@class FormField
@@ -510,9 +546,8 @@ end
 
 ---@param options FormOptions
 local function openForm(options)
-    if Manager.overlay or Manager.asked then return end
-    local overlay = TBMenu:spawnWindowOverlay(TB_MENU_HUB_GLOBALID)
-    trackOverlay(overlay)
+    local overlay = openOverlay(function() return TBMenu:spawnWindowOverlay(TB_MENU_HUB_GLOBALID) end)
+    if not overlay then return end
     local w, h, labelW, showW = 420, 126 + #options.fields * 40, 110, 60
     local box = overlay:addChild({
         pos = { (WIN_W - w) / 2, (WIN_H - h) / 2 },
@@ -524,7 +559,7 @@ local function openForm(options)
     })
     addText(box, PAD, 0, w - PAD * 2, 40, options.title, CENTERMID, TEXT)
 
-    local fields, firstSecret, shown = {}, nil, false
+    local fields, shown, hasShow = {}, false, false
     for i, spec in ipairs(options.fields) do
         local y, fieldW = 4 + i * 40, w - PAD * 2 - labelW
         addText(box, PAD, y, labelW, 32, spec.label, LEFTMID, SMALL_TEXT)
@@ -536,13 +571,14 @@ local function openForm(options)
         fields[i] = field
         if spec.secret then
             maskField(field, function() return not shown end)
-            if not firstSecret then
-                firstSecret = field
-                addButton(box, w - PAD - showW, y, showW, 32, function() return shown and "Hide" or "Show" end,
-                    function()
-                        shown = not shown
-                        focusField(field)
-                    end)
+            if not hasShow then
+                hasShow = true
+                local toggle
+                toggle = addButton(box, w - PAD - showW, y, showW, 32, "Show", function()
+                    shown = not shown
+                    toggle:addAdaptedText(false, shown and "Hide" or "Show", nil, nil, FONT, CENTERMID, SMALL_TEXT)
+                    focusField(field)
+                end)
             end
         end
     end
@@ -579,11 +615,7 @@ local function openForm(options)
         busy = true
         setNote(options.busy)
         refocus()
-        local frames = 0
-        add_hook("draw2d", HOOK, function() -- the text is drawn first
-            frames = frames + 1
-            if frames < 3 then return end
-            remove_hook("draw2d", HOOK)
+        afterDraw(function()
             if not overlay.destroyed then finish() end
         end)
     end
@@ -630,11 +662,10 @@ local function openUnlock()
         end,
         other = "Forgot it",
         onOther = function()
-            trackOverlay(TBMenu:showConfirmationWindow("Delete the locked list and start a new one? The accounts in" ..
-                " it can't be brought back.", function()
+            askFirst("Delete the locked list and start a new one? The accounts in it can't be brought back.", function()
                 Manager.locked = nil
                 applyChange("Started a new list")
-            end, nil, nil, nil, TB_MENU_HUB_GLOBALID))
+            end)
         end,
     })
 end
@@ -655,9 +686,8 @@ local function openAccountForm(account)
             if account and pass == "" then pass = account.pass end
             if name == "" or pass == "" then return "Fill in both fields" end
             if (name .. pass):find("%s") then return "The game's login command can't take spaces" end
-            if account then removeAccount(account) end
-            local same = findAccount(name)
-            if same then removeAccount(same) end
+            removeAccount(account)
+            removeAccount(findAccount(name))
             table.insert(Manager.accounts, { name = name, pass = pass })
             applyChange("Saved " .. name)
         end,
@@ -693,16 +723,20 @@ end
 
 ---@param account SavedAccount
 local function askRemove(account)
-    if Manager.overlay then return end
-    trackOverlay(TBMenu:showConfirmationWindow("Remove " .. account.name .. " from the list?", function()
+    askFirst("Remove " .. account.name .. " from the list?", function()
         removeAccount(account)
         applyChange("Removed " .. account.name)
-    end, nil, nil, nil, TB_MENU_HUB_GLOBALID))
+    end)
+end
+
+---@return boolean
+local function inRoom()
+    return get_world_state().game_type == 1
 end
 
 ---@return boolean in a room and not spectating: the server doesn't change a player's account
 local function mustSpectate()
-    if get_world_state().game_type ~= 1 then return false end
+    if not inRoom() then return false end
     local me = QueueList:getCurrentPlayerInfo()
     return not (me and me.spectator)
 end
@@ -711,14 +745,14 @@ end
 ---port 0 on this PC fails at once, but leaves the game in room mode until a new free play game starts
 ---@param account SavedAccount
 local function sendLogin(account)
-    local inRoom = get_world_state().game_type == 1
-    if not inRoom then runCmd("connect 127.0.0.1 0", false, CMD_ECHO_FORCE_DISABLED) end
+    local solo = not inRoom()
+    if solo then runCmd("connect 127.0.0.1 0", false, CMD_ECHO_FORCE_DISABLED) end
     Manager.loggedIn = nil -- set by the login hook during the command
     -- no echo: the password would show in chat and chat logs
     runCmd("login " .. account.name .. " " .. account.pass, false, CMD_ECHO_FORCE_DISABLED)
     -- login alone lasts until the next server: joining one logs in with the remembered account
     if Manager.loggedIn then runCmd("rememberme", false, CMD_ECHO_FORCE_DISABLED) end
-    if not inRoom then start_new_game() end
+    if solo then start_new_game() end
 end
 
 local SPECTATE_WAIT = 3 -- seconds for the server to confirm, then the login is tried anyway
@@ -732,18 +766,15 @@ local function switchTo(account)
         runCmd("spec", true)
         waitEnd = os.clock_real() + SPECTATE_WAIT
     end
-    local frames = 0
-    add_hook("draw2d", HOOK, function()
-        if waitEnd and mustSpectate() and os.clock_real() < waitEnd then return end
-        waitEnd = nil
-        -- the game stands still until the server answers, so the text is drawn first
-        if frames == 0 then setStatus("Logging in as " .. account.name .. "...") end
-        frames = frames + 1
-        if frames < 3 then return end
-        remove_hook("draw2d", HOOK)
+    -- the game stands still until the server answers
+    afterDraw(function()
         sendLogin(account)
         Manager.asked = nil
         if Manager.loggedIn == nil then setStatus("The game didn't take the login, try again") end
+    end, function()
+        setStatus("Logging in as " .. account.name .. "...")
+    end, function()
+        return waitEnd and os.clock_real() < waitEnd and mustSpectate()
     end)
 end
 
@@ -751,9 +782,8 @@ end
 local function login(account)
     if Manager.asked or Manager.overlay then return end
     if Manager.current == "" or findAccount(Manager.current) then return switchTo(account) end
-    trackOverlay(TBMenu:showConfirmationWindow(Manager.current .. " isn't in the list, and the game will forget its" ..
-        " password. Switch to " .. account.name .. " anyway?", function() switchTo(account) end,
-        nil, nil, nil, TB_MENU_HUB_GLOBALID))
+    askFirst(Manager.current .. " isn't in the list, and the game will forget its password. Switch to " ..
+        account.name .. " anyway?", function() switchTo(account) end)
 end
 
 refreshList = function()
@@ -819,7 +849,7 @@ addButton(body, PAD, bodyH - PAD - BUTTON_H, half, BUTTON_H, "Add account", func
 addButton(body, PAD * 2 + half, bodyH - PAD - BUTTON_H, half, BUTTON_H, "Master password", openMasterForm)
 
 -- Runs on every login, also the game's own login screen's. The game stays on the old account when it fails
-add_hook("login", HOOK, function(success)
+add_hook("login", NAME, function(success)
     local asked = Manager.asked
     if success == false then
         Manager.loggedIn = false
@@ -828,11 +858,11 @@ add_hook("login", HOOK, function(success)
     end
     Manager.loggedIn = true
     Manager.current = asked and asked.name or PlayerInfo.Get().username
-    setStatus("Logged in as " .. Manager.current)
+    showLoggedIn()
     refreshList()
 end)
 
-add_hook("resolution_changed", HOOK, function()
+add_hook("resolution_changed", NAME, function()
     for element, image in pairs(icons) do
         if element.destroyed then
             icons[element] = nil
@@ -844,7 +874,7 @@ add_hook("resolution_changed", HOOK, function()
 end)
 
 window.killAction = function()
-    remove_hooks(HOOK)
+    remove_hooks(NAME)
     if Manager.overlay then Manager.overlay:kill() end
     if ACCOUNT_MANAGER == handle then ACCOUNT_MANAGER = nil end
 end
