@@ -320,6 +320,13 @@ local function unlock(password)
     return true
 end
 
+---@param password string
+---@return boolean
+local function isMaster(password)
+    local vault = Manager.vault
+    return vault ~= nil and stretch(password, vault.salt, vault.rounds) == vault.key
+end
+
 ---@return boolean
 local function saveAccounts()
     local lines = {}
@@ -428,7 +435,7 @@ local window, area = TBMenu:spawnMoveableWindow({
 -- interactive: clicks between the buttons don't reach the fight behind
 local body = area:addChild({ interactive = true })
 local bodyW, bodyH = body.size.w, body.size.h
-addText(body, PAD, 0, bodyW - PAD * 2, 36, "Click an account to log in", LEFTMID, TEXT)
+addText(body, PAD, 0, bodyW - PAD * 2, 36, "Click an account to log in", CENTERMID, TEXT)
 
 local listY = 36
 local listH = math.floor((bodyH - listY - BUTTON_H - PAD * 2 - 28) / ROW_H) * ROW_H
@@ -437,7 +444,7 @@ local statusLine = body:addChild({ pos = { PAD, listY + listH + 4 }, size = { bo
 
 ---@param text string
 local function setStatus(text)
-    statusLine:addAdaptedText(true, text, nil, nil, FONT, LEFTMID, SMALL_TEXT)
+    statusLine:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, SMALL_TEXT)
 end
 
 ---toriui keeps killed text fields that had lost focus in its keyboard list, and the game's keys stay blocked
@@ -673,17 +680,16 @@ end
 ---@param account SavedAccount? the one to edit, none: a new one
 local function openAccountForm(account)
     if Manager.locked then return openUnlock() end
+    -- the unlock is the one check, as in browsers
     openForm({
         title = account and "Edit account" or "Add account",
         fields = {
             { label = "Username", text = account and account.name },
-            -- the saved one isn't filled in: other scripts can press Edit and read the field
-            { label = "Password", hint = account and "Empty: stays the same", secret = true },
+            { label = "Password", text = account and account.pass, secret = true },
         },
         confirm = "Save",
         onConfirm = function(values)
             local name, pass = values[1], values[2]
-            if account and pass == "" then pass = account.pass end
             if name == "" or pass == "" then return "Fill in both fields" end
             if (name .. pass):find("%s") then return "The game's login command can't take spaces" end
             removeAccount(account)
@@ -710,9 +716,7 @@ local function openMasterForm()
             if new ~= repeated then return "The new passwords aren't the same" end
             if not vault and new == "" then return "Fill in both fields" end
             -- asked for, as another script could press these buttons
-            if vault and stretch(values[1], vault.salt, vault.rounds) ~= vault.key then
-                return "The current password is wrong"
-            end
+            if vault and not isMaster(values[1]) then return "The current password is wrong" end
             Manager.vault = new ~= "" and newVault(new) or nil
             if not applyChange(new ~= "" and "Master password set" or "Master password turned off") then
                 Manager.vault = vault

@@ -107,6 +107,10 @@ end
 local function hidden(secret, what) local at = reach(secret); ok(not at, what .. ": reachable at " .. tostring(at)) end
 PLANTED = { { "xx find-me xx" } }; ok(reach("find-me"), "the scan finds a planted password"); PLANTED = nil
 local function wait() for _ = 1, 5 do frame() end end
+local function fieldText(nth)
+    local n = 0
+    for _, e in ipairs(UIVisualManager[HUB]) do if e.textfieldstr then n = n + 1; if n == nth then return e.textfieldstr[1] end end end
+end
 local before = #UIElementManager
 run()
 ok(shows("No accounts yet"), "empty list text")
@@ -187,9 +191,10 @@ for _, n in ipairs({ "edit.tga", "trash.tga" }) do fh = REAL_OPEN(DATA .. "/text
 gameType, specWorks = 0, true
 
 -- edit (rename onto another), remove
-clickIcon("edit.tga"); ok(shows("Edit account"), "edit form"); ok(shows("Amy"), "name filled in"); ok(shows("Empty: stays the same"), "hint"); hidden("pw2", "edit form open")
-key(13); key(13); eq(M().accounts[1].pass, "pw2", "empty password keeps the old one"); ok(shows("Saved Amy"), "saved message")
-clickIcon("edit.tga"); key(13); typeText("newpw"); key(13); eq(M().accounts[1].pass, "newpw", "edited")
+clickIcon("edit.tga"); ok(shows("Edit account"), "edit form"); ok(shows("Amy"), "name filled in"); ok(shows("***") and not shows("pw2"), "saved password as stars")
+click("Show"); ok(shows("pw2"), "Show reveals the saved one"); key(13); eq(M().accounts[1].pass, "pw2", "unchanged password kept"); ok(shows("Saved Amy"), "saved message")
+clickIcon("edit.tga"); key(13); typeText("x"); key(13); eq(M().accounts[1].pass, "pw2x", "edited from the saved one")
+clickIcon("edit.tga"); key(13); for _ = 1, 4 do key(8) end key(13); ok(shows("Fill in both fields"), "emptied password refused"); key(27)
 clickIcon("trash.tga"); ok(shows("Remove Amy from the list?"), "asks first"); click("BUTTONCANCEL"); eq(#M().accounts, 2, "kept on cancel")
 clickIcon("trash.tga"); click("BUTTONCONTINUE"); eq(#M().accounts, 1, "removed"); ok(not dat():find("Amy"), "gone from the file")
 
@@ -247,6 +252,8 @@ click("Unlock"); typeText("long words"); key(13); key(27); wait(); ok(M().locked
 click("Unlock"); typeText(" long words "); key(13); wait(); eq(M().locked, nil, "unlocked"); eq(#M().accounts, count, "all accounts back")
 local zed for _, a in ipairs(M().accounts) do if a.name == "Zed" then zed = a end end; eq(zed and zed.pass, "Pa^ss%1!", "password back"); ok(not shows("The list is locked"), "list shown")
 hidden("Pa^ss%1!", "unlocked"); hidden("long words", "unlocked master")
+clickIcon("edit.tga"); ok(shows("Edit account"), "unlocked: edit opens at once"); eq(fieldText(1), "Last", "name filled in"); eq(fieldText(2), "q", "saved password filled in")
+key(27); eq(M().overlay, nil, "edit form closes")
 gameType, me.spectator, sent = 1, true, {}; click("Last"); if M().overlay then click("BUTTONCONTINUE") end; wait(); eq(commands(), "login Last q, rememberme", "login after unlocking"); gameType = 0
 
 -- change it, a file that can't be written, turn it off

@@ -19,7 +19,7 @@ another Toribash install, copy the whole folder: your saved list comes along.
 - **Add account** saves a name and password. Click a row to log in as that account.
 - In a room you're moved to spectators first, as the server only switches accounts for spectators.
 - In single player the free play game restarts.
-- The row buttons edit or remove an account. Edit leaves the password empty: leave it empty to keep it.
+- The row buttons edit or remove an account. Edit fills in the saved password as stars, **Show** reveals it.
 
 ## Master password (optional)
 
@@ -31,9 +31,8 @@ If you forget it, the list can't be recovered: **Forgot it** starts a new one.
 
 - Your list is saved in `accounts.dat` in the script's folder. **Never share that file.** To share the
   script, share the folder without it. Without a master password, its passwords are only scrambled.
-- Other scripts can't read the saved passwords from this one. A script that's already running could
-  still catch a password while you type it or while it's sent to the game, so only run scripts you
-  trust.
+- With a master password, the list stays encrypted until you unlock it. Only run scripts you trust
+  alongside this one.
 
 ## Tests
 
