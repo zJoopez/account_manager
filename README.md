@@ -20,6 +20,7 @@ another Toribash install, copy the whole folder: your saved list comes along.
 - In a room you're moved to spectators first, as the server only switches accounts for spectators.
 - In single player the free play game restarts.
 - The row buttons edit or remove an account. Edit fills in the saved password as stars, **Show** reveals it.
+- F1 hides and shows the window. The cross closes the script.
 
 ## Master password (optional)
 

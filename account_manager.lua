@@ -320,13 +320,6 @@ local function unlock(password)
     return true
 end
 
----@param password string
----@return boolean
-local function isMaster(password)
-    local vault = Manager.vault
-    return vault ~= nil and stretch(password, vault.salt, vault.rounds) == vault.key
-end
-
 ---@return boolean
 local function saveAccounts()
     local lines = {}
@@ -366,8 +359,9 @@ end
 
 local FONT = FONTS.LMEDIUM
 local TEXT, SMALL_TEXT = 0.7, 0.6
-local WINDOW_W, WINDOW_H = 360, 400
+local WINDOW_W, WINDOW_H = 360, 475
 local PAD, ROW_H, BUTTON_H = 10, 34, 36
+local TOP, FOOT_H, BOTTOM = 15, 15, 6 -- title and footer as in Replay Focus
 local SCROLLBAR_W = 18
 
 -- A graphics reload makes loaded textures' ids point at nothing, so icons load again then. Weak keys: killed
@@ -435,12 +429,20 @@ local window, area = TBMenu:spawnMoveableWindow({
 -- interactive: clicks between the buttons don't reach the fight behind
 local body = area:addChild({ interactive = true })
 local bodyW, bodyH = body.size.w, body.size.h
-addText(body, PAD, 0, bodyW - PAD * 2, 36, "Click an account to log in", CENTERMID, TEXT)
+local title = body:addChild({ pos = { PAD, TOP }, size = { bodyW - PAD * 2, 30 } })
+title:addAdaptedText(true, "Account Manager", nil, nil, FONTS.MEDIUM, CENTER, 0.9)
+addText(body, PAD, TOP + 30, bodyW - PAD * 2, 36, "Click an account to log in", CENTERMID, TEXT)
+for i, text in ipairs({ "F1 shows/hides window", "script by joopez" }) do
+    local line = body:addChild({ pos = { PAD, bodyH - BOTTOM - FOOT_H * (3 - i) }, size = { bodyW - PAD * 2, FOOT_H } })
+    line:addAdaptedText(true, text, nil, nil, FONTS.SMALL, CENTER, 0.6)
+end
 
-local listY = 36
-local listH = math.floor((bodyH - listY - BUTTON_H - PAD * 2 - 28) / ROW_H) * ROW_H
+local listY = TOP + 30 + 36
+local buttonsY = bodyH - BOTTOM - FOOT_H * 2 - 6 - BUTTON_H
+local listH = math.floor((buttonsY - PAD - 28 - listY) / ROW_H) * ROW_H
 local listHolder = body:addChild({ pos = { PAD, listY }, size = { bodyW - PAD * 2, listH } })
 local statusLine = body:addChild({ pos = { PAD, listY + listH + 4 }, size = { bodyW - PAD * 2, 24 } })
+local footer = body:addChild({ pos = { 0, buttonsY }, size = { bodyW, BUTTON_H } }) -- hidden while locked
 
 ---@param text string
 local function setStatus(text)
@@ -703,20 +705,16 @@ end
 local function openMasterForm()
     if Manager.locked then return openUnlock() end
     local vault = Manager.vault
-    local fields = { { label = "New password", secret = true }, { label = "Repeat it", secret = true } }
-    if vault then table.insert(fields, 1, { label = "Current", secret = true }) end
     openForm({
         title = vault and "Change the master password" or "Set a master password",
-        fields = fields,
+        fields = { { label = "New password", secret = true }, { label = "Repeat it", secret = true } },
         note = vault and "Leave the new one empty to turn it off" or "If you forget it, the saved list is lost",
         confirm = "Save",
         busy = "Saving...",
         onConfirm = function(values)
-            local repeated, new = table.remove(values), table.remove(values)
+            local new, repeated = values[1], values[2]
             if new ~= repeated then return "The new passwords aren't the same" end
             if not vault and new == "" then return "Fill in both fields" end
-            -- asked for, as another script could press these buttons
-            if vault and not isMaster(values[1]) then return "The current password is wrong" end
             Manager.vault = new ~= "" and newVault(new) or nil
             if not applyChange(new ~= "" and "Master password set" or "Master password turned off") then
                 Manager.vault = vault
@@ -790,8 +788,18 @@ local function login(account)
         account.name .. " anyway?", function() switchTo(account) end)
 end
 
-refreshList = function()
-    listHolder:kill(true)
+---After a rebuild or F1: new elements start shown even under a hidden window, and show() brings the buttons back
+local function matchWindow()
+    if not window.displayed then
+        listHolder:hide()
+        footer:hide()
+    elseif Manager.locked then
+        footer:hide()
+    end
+end
+
+local function fillList()
+    if Manager.locked then footer:hide() else footer:show() end
     if Manager.locked then
         addText(listHolder, 0, listH / 2 - 50, listHolder.size.w, 30, "The list is locked", CENTERMID, SMALL_TEXT)
         addButton(listHolder, (listHolder.size.w - 140) / 2, listH / 2 - 10, 140, BUTTON_H, "Unlock", openUnlock)
@@ -848,9 +856,15 @@ refreshList = function()
     end
 end
 
+refreshList = function()
+    listHolder:kill(true)
+    fillList()
+    matchWindow()
+end
+
 local half = (bodyW - PAD * 3) / 2
-addButton(body, PAD, bodyH - PAD - BUTTON_H, half, BUTTON_H, "Add account", function() openAccountForm() end)
-addButton(body, PAD * 2 + half, bodyH - PAD - BUTTON_H, half, BUTTON_H, "Master password", openMasterForm)
+addButton(footer, PAD, 0, half, BUTTON_H, "Add account", function() openAccountForm() end)
+addButton(footer, PAD * 2 + half, 0, half, BUTTON_H, "Master password", openMasterForm)
 
 -- Runs on every login, also the game's own login screen's. The game stays on the old account when it fails
 add_hook("login", NAME, function(success)
@@ -875,6 +889,13 @@ add_hook("resolution_changed", NAME, function()
             element:updateImage(image, nil, true)
         end
     end
+end)
+
+-- F1 shows / hides, not swallowed: the other scripts' windows toggle too. Not while a form or question is open
+add_hook("key_up", NAME, function(key)
+    if key ~= 282 or Manager.overlay then return end
+    if window.displayed then window:hide(true) else window:show(true) end
+    matchWindow()
 end)
 
 window.killAction = function()

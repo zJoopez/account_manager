@@ -113,9 +113,12 @@ local function fieldText(nth)
 end
 local before = #UIElementManager
 run()
-ok(shows("No accounts yet"), "empty list text")
+ok(shows("No accounts yet"), "empty list text"); ok(shows("Account Manager") and shows("script by joopez"), "title and credit")
 local DATA = ROOT .. "/.."
 ok(shows("Logged in as Current"), "current user without the clan tag")
+local function f1() HOOKS.key_up.account_manager(282) end
+f1(); ok(not shows("Click an account") and not shows("Add account"), "F1 hides"); f1(); ok(shows("Click an account") and shows("Add account") and shows("F1 shows/hides window"), "F1 shows")
+click("Add account"); f1(); ok(shows("Username") and shows("Click an account"), "F1 does nothing while a form is open"); key(27); eq(M().overlay, nil, "form closed")
 
 -- add by keyboard: name, Tab, password, Enter
 click("Add account"); ok(shows("Username"), "form opens")
@@ -225,6 +228,7 @@ rowsInside("top"); ok(find("Last"), "first row"); ok(not find("Zed"), "last row 
 local r = find("User03"); UIElement.handleMouseHover(r.pos.x + 5, r.pos.y + 5)
 for _ = 1, 60 do UIElement.handleMouseDn(4, 0, -1); frame() end
 rowsInside("scrolled"); ok(find("Zed"), "last row reached by the wheel")
+f1(); HOOKS.login.account_manager(true); ok(not shows("User03") and not shows("Add account"), "rebuilt while hidden: stays hidden"); f1(); rowsInside("rebuilt while hidden, then shown"); ok(shows("Add account"), "buttons back")
 
 -- master password: set
 local function save3(...) for i, text in ipairs({ ... }) do typeText(text); key(13) end end
@@ -247,22 +251,23 @@ local file = dat()
 key(13); wait(); ok(shows("Type your master password"), "empty"); typeText("wrong"); key(13); ok(shows("Unlocking..."), "busy text"); wait()
 ok(shows("Wrong password"), "wrong password"); ok(M().locked, "still locked")
 key(27); eq(M().overlay, nil, "Esc"); ok(shows("The list is locked"), "locked list"); ok(not find("Zed") and not findIcon("edit.tga"), "no rows")
-click("Add account"); ok(shows("Unlock the list"), "adding asks to unlock"); key(27); click("Master password"); ok(shows("Unlock the list"), "master button too"); key(27); eq(dat(), file, "file untouched while locked")
+ok(not shows("Add account") and not shows("Master password"), "buttons hidden while locked"); eq(dat(), file, "file untouched while locked")
+f1(); f1(); ok(shows("The list is locked") and not shows("Add account"), "F1: buttons stay hidden while locked")
 click("Unlock"); typeText("long words"); key(13); key(27); wait(); ok(M().locked, "Esc while it works: stays locked"); eq(M().overlay, nil, "closed")
 click("Unlock"); typeText(" long words "); key(13); wait(); eq(M().locked, nil, "unlocked"); eq(#M().accounts, count, "all accounts back")
-local zed for _, a in ipairs(M().accounts) do if a.name == "Zed" then zed = a end end; eq(zed and zed.pass, "Pa^ss%1!", "password back"); ok(not shows("The list is locked"), "list shown")
+local zed for _, a in ipairs(M().accounts) do if a.name == "Zed" then zed = a end end; eq(zed and zed.pass, "Pa^ss%1!", "password back"); ok(not shows("The list is locked"), "list shown"); ok(shows("Add account") and shows("Master password"), "buttons back")
 hidden("Pa^ss%1!", "unlocked"); hidden("long words", "unlocked master")
 clickIcon("edit.tga"); ok(shows("Edit account"), "unlocked: edit opens at once"); eq(fieldText(1), "Last", "name filled in"); eq(fieldText(2), "q", "saved password filled in")
 key(27); eq(M().overlay, nil, "edit form closes")
 gameType, me.spectator, sent = 1, true, {}; click("Last"); if M().overlay then click("BUTTONCONTINUE") end; wait(); eq(commands(), "login Last q, rememberme", "login after unlocking"); gameType = 0
 
 -- change it, a file that can't be written, turn it off
-click("Master password"); ok(shows("Change the master password"), "change form"); save3("wrong", "second one", "second one"); wait(); ok(shows("current password is wrong"), "current one needed"); key(27)
-click("Master password"); save3("long words", "", ""); local open = Files.Open; Files.Open = function() return {} end; wait(); Files.Open = open
+click("Master password"); ok(shows("Change the master password"), "change form"); eq(fieldText(3), nil, "no current password asked"); key(27)
+click("Master password"); save3("", ""); local open = Files.Open; Files.Open = function() return {} end; wait(); Files.Open = open
 ok(shows("Couldn't write"), "write error shown"); ok(M().vault, "master password kept when the file can't be written")
-click("Master password"); save3("long words", "second one", "second one"); wait(); ok(shows("Master password set"), "changed")
+click("Master password"); save3("second one", "second one"); wait(); ok(shows("Master password set"), "changed")
 run(); typeText("long words"); key(13); wait(); ok(shows("Wrong password"), "old one no longer works"); key(27); click("Unlock"); typeText("second one"); key(13); wait(); eq(#M().accounts, count, "new one works")
-click("Master password"); save3("second one", "", ""); wait(); ok(shows("turned off"), "turned off"); ok(not dat():find("\nlocked ") and dat():find("Zed ", 1, true), "plain list again")
+click("Master password"); save3("", ""); wait(); ok(shows("turned off"), "turned off"); ok(not dat():find("\nlocked ") and dat():find("Zed ", 1, true), "plain list again")
 run(); eq(M().overlay, nil, "no question without a master password"); eq(#M().accounts, count, "all there")
 
 -- damaged file, forgotten password
