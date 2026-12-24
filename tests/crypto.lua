@@ -58,7 +58,7 @@ local file = assert(REAL_OPEN(REPO .. "am.lua", "r"))
 local source = file:read("*a")
 file:close()
 local code = source:sub(source:find("-- Encryption:", 1, true), source:find("-- Saved list", 1, true) - 1)
-code = (code:gsub("MIN_ROUNDS = 1000", "MIN_ROUNDS = 50"):gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 "))
+code = (code:gsub("MIN_ROUNDS = 5000", "MIN_ROUNDS = 50"):gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 "):gsub("SAMPLE = 500 ", "SAMPLE = 5 "))
 local C = assert(loadstring(code .. "\nreturn { digest = digest, toBytes = toBytes, toHex = toHex, fromHex = fromHex,"
     .. " newMac = newMac, sign = sign, stretch = stretch, cipher = cipher, newSalt = newSalt, newVault = newVault,"
     .. " seal = seal, unseal = unseal, LOCKED_LINE = LOCKED_LINE }", "=encryption"))()
@@ -70,7 +70,17 @@ eq(C.toHex(C.cipher(CIPHER.key, CIPHER.nonce, CIPHER.text)), CIPHER.hidden, "cip
 eq(C.cipher(CIPHER.key, CIPHER.nonce, C.fromHex(CIPHER.hidden)), CIPHER.text, "cipher decrypts")
 
 local vault = C.newVault("master one")
-eq(vault.rounds >= 50, true, "at least the minimum rounds")
+eq(vault.rounds, 50, "the minimum rounds")
+do -- how many rounds: the fastest try counts, a slow one doesn't lower it
+    local real, times, at = os.clock_real, { 0, 0.9, 1, 1.1, 2, 2.5 }, 0
+    local timed = assert(loadstring((code:gsub("UNLOCK_TIME = 0 ", "UNLOCK_TIME = 1 ")) .. "\nreturn newVault"))()
+    -- newSalt reads the clock first
+    os.clock_real = function() at = at + 1; return times[at - 1] or 0 end
+    eq(timed("master one").rounds, 50, "5 rounds in 0.1 s: 50 in a second")
+    times, at = { 0, 0.9, 1, 1.05, 2, 2.5 }, 0
+    eq(timed("master one").rounds, 99, "twice as fast: twice the rounds")
+    os.clock_real = real
+end
 local line = C.seal(vault, CIPHER.text)
 eq(line:find(C.LOCKED_LINE) ~= nil, true, "sealed line format")
 local opened, text2 = C.unseal(line, "master one")

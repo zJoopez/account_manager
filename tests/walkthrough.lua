@@ -62,6 +62,9 @@ end
 local function key(k) if TB_MENU_INPUT_ISACTIVE then UIElement.handleKeyDown(k); UIElement.handleKeyUp(k) end end
 local function typeText(t) for c in t:gmatch(".") do if TB_MENU_INPUT_ISACTIVE then UIElement.handleInput(c) end end end
 local function dat() local f = io.open(DAT, "rb"); if not f then return "" end local t = f:read("*a"); f:close(); return (t:gsub("\r", "")) end
+local BACKUP = "am/accounts_backup.dat"
+local function backup() local f = io.open(BACKUP, "rb"); if not f then return "" end local t = f:read("*a"); f:close(); return (t:gsub("\r", "")) end
+local function put(path, text) local f = io.open(path, "wb"); f:write(text); f:close() end
 local answer, sent, silenced = true, {}, nil
 local gameType, now = 0, 100
 me, specWorks = { spectator = false }, true
@@ -95,8 +98,8 @@ function M() local f, i = HOOKS.login.account_manager, 1
     while true do local n, v = debug.getupvalue(f, i); if n == "Manager" then return v end; if not n then error("no Manager") end; i = i + 1 end end
 local function run() -- the key made quickly: how it's made is checked on its own
     local h = assert(io.open(SCRIPT_REL, "r")); local code = h:read("*a"); h:close()
-    local n, m; code, n = code:gsub("MIN_ROUNDS = 1000", "MIN_ROUNDS = 5"); code, m = code:gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 ")
-    assert(n == 1 and m == 1); assert(loadstring(code, "@am.lua"))() end
+    local n, m; code, n = code:gsub("MIN_ROUNDS = 5000", "MIN_ROUNDS = 5"); code, m = code:gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 ")
+    local l; code, l = code:gsub("SAMPLE = 500 ", "SAMPLE = 1 "); assert(n == 1 and m == 1 and l == 1); assert(loadstring(code, "@am.lua"))() end
 -- what another script can find: everything reachable from a global, without the debug library
 local function reach(secret)
     local seen, todo = {}, { { _G, "_G" } }
@@ -299,16 +302,16 @@ f1(); HOOKS.login.account_manager(true); ok(not shows("User03") and not shows("A
 -- master password: set
 local function save3(...) for i, text in ipairs({ ... }) do typeText(text); key(13) end end
 clickIcon("locked.tga"); ok(shows("Set a master password"), "master form"); ok(shows("If you forget it"), "warns")
-save3("long words", "other"); wait(); ok(shows("aren't the same"), "different repeat refused"); ok(not shows("long words") and not shows("other"), "both as stars")
-click("Show", 2); ok(shows("other") and not shows("long words"), "the repeat's own Show"); click("Show"); ok(shows("long words") and shows("other"), "and the first one's"); click("Hide", 2); ok(shows("long words") and not shows("other"), "hidden again on its own"); eq(TB_MENU_INPUT_ISACTIVE, true, "still typing"); ok(not M().vault, "not set")
+save3("long words here", "other"); wait(); ok(shows("aren't the same"), "different repeat refused"); ok(not shows("long words here") and not shows("other"), "both as stars")
+click("Show", 2); ok(shows("other") and not shows("long words here"), "the repeat's own Show"); click("Show"); ok(shows("long words here") and shows("other"), "and the first one's"); click("Hide", 2); ok(shows("long words here") and not shows("other"), "hidden again on its own"); eq(TB_MENU_INPUT_ISACTIVE, true, "still typing"); ok(not M().vault, "not set")
 key(27); eq(M().overlay, nil, "Esc closes the master form")
 clickIcon("locked.tga"); key(13); key(13); wait(); ok(shows("Fill in both fields"), "empty master refused"); key(27)
-clickIcon("locked.tga"); typeText("long words"); ok(not shows("long words"), "master drawn as stars"); key(13); typeText("long words"); key(13)
-ok(shows("Saving..."), "says it's busy"); key(13); wait(); ok(said("Master password set"), "set"); eq(M().overlay, nil, "master form closed")
+clickIcon("locked.tga"); typeText("long words here"); ok(not shows("long words here"), "master drawn as stars"); key(13); typeText("long words here"); key(13)
+ok(shows("Saving..."), "says it's busy"); key(13); wait(); eq((chat[1] or ""):find("longer"), nil, "long enough: no tip"); ok(said("Master password set"), "set"); eq(M().overlay, nil, "master form closed")
 ok(lockTip("Change the master password"), "tooltip while on"); eq(lockAlpha(), 1, "lock bright while on")
 local sealed = dat()
-ok(sealed:find("\nlocked %d+ %x+ %x+ %x+ %x+\n"), "encrypted line"); ok(not sealed:find("Zed") and not sealed:find("User03"), "names encrypted too"); ok(sealed:find("broken line here", 1, true), "unreadable line kept beside it")
-hidden("long words", "master password"); hidden("Pa^ss%1!", "account behind the master password"); hidden(M().vault.key, "key")
+ok(sealed:find("\nlocked %d+ %x+ %x+ %x+ %x+\n"), "encrypted line"); ok(not sealed:find("Zed") and not sealed:find("User03"), "names encrypted too"); ok(not sealed:find("broken line", 1, true), "unreadable line encrypted too"); eq(backup(), sealed .. "# complete\n", "same in the backup")
+hidden("long words here", "master password"); hidden("Pa^ss%1!", "account behind the master password"); hidden(M().vault.key, "key")
 click("Add account"); typeText("Later"); key(13); typeText("lpw"); key(13); ok(dat() ~= sealed and dat():find("\nlocked "), "still encrypted after adding")
 eq(dat():match("locked %d+ (%x+)"), sealed:match("locked %d+ (%x+)"), "same salt"); ok(dat():match("locked %d+ %x+ (%x+)") ~= sealed:match("locked %d+ %x+ (%x+)"), "new nonce on every save")
 
@@ -339,11 +342,11 @@ HOOKS.login.account_manager(true); eq(fieldText(1), "wrong!", "a login elsewhere
 run(); ok(shows("The list is locked"), "reload while typing"); eq(fieldText(1), "", "empty again"); eq(deadFields(), 0, "no dead field left by a reload"); ACCOUNT_MANAGER.quit(); eq(TB_MENU_INPUT_ISACTIVE, false, "quit while typing: keys go to the game"); eq(deadFields(), 0, "no dead field")
 run(); key(27); ACCOUNT_MANAGER.quit(); eq(deadFields(), 0, "quit without typing: no dead field"); eq(TB_MENU_INPUT_ISACTIVE, false, "keys free"); run()
 
-typeText("long words"); key(27); click("Unlock"); ok(shows("Unlocking..."), "the button too"); pressF1(); wait(); eq(M().locked, nil, "hidden while it works: unlocked"); ok(not shows("Add account") and not shows("User03"), "and stays hidden"); pressF1(); ok(shows("Add account"), "shown again"); eq(deadFields(), 0, "no dead field after unlocking")
-chat = {}; run(); typeText(" long words "); key(13); wait(); eq(M().locked, nil, "unlocked"); eq(#M().accounts, count, "all accounts back"); eq(M().overlay, nil, "no popup")
+typeText("long words here"); key(27); click("Unlock"); ok(shows("Unlocking..."), "the button too"); pressF1(); wait(); eq(M().locked, nil, "hidden while it works: unlocked"); ok(not shows("Add account") and not shows("User03"), "and stays hidden"); pressF1(); ok(shows("Add account"), "shown again"); eq(deadFields(), 0, "no dead field after unlocking")
+chat = {}; run(); typeText(" long words here "); key(13); wait(); eq(M().locked, nil, "unlocked"); eq(#M().accounts, count, "all accounts back"); eq(M().overlay, nil, "no popup")
 eq(TB_MENU_INPUT_ISACTIVE, false, "unlocked: keys go to the game"); eq(deadFields(), 0, "no dead field after Enter")
 local zed for _, a in ipairs(M().accounts) do if a.name == "Zed" then zed = a end end; eq(zed and zed.pass, "Pa^ss%1!", "password back"); ok(not shows("The list is locked"), "list shown"); ok(shows("Add account") and findIcon("locked.tga"), "buttons back")
-hidden("Pa^ss%1!", "unlocked"); hidden("long words", "unlocked master")
+hidden("Pa^ss%1!", "unlocked"); hidden("long words here", "unlocked master")
 clickIcon("edit.tga"); ok(shows("Edit account"), "unlocked: edit opens at once"); eq(fieldText(1), "Last", "name filled in"); eq(fieldText(2), "q", "saved password filled in")
 key(27); eq(M().overlay, nil, "edit form closes")
 gameType, me.spectator, sent = 1, true, {}; click("Last"); if M().overlay then click("BUTTONCONTINUE") end; wait(); eq(commands(), "login Last q, rememberme", "login after unlocking"); gameType = 0
@@ -353,12 +356,12 @@ clickIcon("locked.tga"); ok(shows("Change the master password"), "change form");
 clickIcon("locked.tga"); save3("", ""); chat = {}; local open = Files.Open; Files.Open = function() return {} end; wait(); Files.Open = open
 ok(said("Couldn't write"), "write error, and nothing about turning it off"); eq(lockAlpha(), 1, "lock still bright"); ok(M().vault, "master password kept when the file can't be written")
 clickIcon("locked.tga"); save3("second one", "second one"); wait(); ok(said("Master password set"), "changed"); chat = {}
-run(); typeText("long words"); key(13); wait(); ok(shows("Wrong password"), "old one no longer works"); wipe(); typeText("second one"); key(13); wait(); eq(#M().accounts, count, "new one works"); ok(said("Couldn't read 1 saved"), "reported on every load")
+run(); typeText("long words here"); key(13); wait(); ok(shows("Wrong password"), "old one no longer works"); wipe(); typeText("second one"); key(13); wait(); eq(#M().accounts, count, "new one works"); ok(said("Couldn't read 1 saved"), "reported on every load")
 clickIcon("locked.tga"); save3("", ""); wait(); ok(said("Master password turned off"), "turned off"); ok(lockAlpha() < 0.5, "lock dimmed again"); ok(not dat():find("\nlocked ") and dat():find("Zed ", 1, true), "plain list again")
 run(); eq(M().overlay, nil, "no question without a master password"); eq(#M().accounts, count, "all there")
 
 -- damaged file, forgotten password
-clickIcon("locked.tga"); save3("abc", "abc"); wait(); local good = dat()
+chat = {}; clickIcon("locked.tga"); save3("abc", "abc"); wait(); ok(said("Master password set, a longer one is safer"), "short one: set, with a tip"); ok(M().vault, "and used"); local good = dat()
 local bad = good:gsub("(locked %d+ %x+ %x+ )(%x)", function(a, c) return a .. (c == "0" and "1" or "0") end); ok(bad ~= good, "damaged")
 f = io.open(DAT, "w"); f:write(bad); f:close()
 run(); typeText("abc"); key(13); wait(); ok(shows("Wrong password"), "changed file refused")
@@ -377,6 +380,25 @@ click("Forgot it?"); key(27); eq(dat(), bad, "Esc keeps it"); eq(TB_MENU_INPUT_I
 click("Unlock"); click("Forgot it?"); eq(M().overlay, nil, "not while it unlocks"); wait()
 click("Forgot it?"); click("BUTTONCONTINUE"); ok(shows("No accounts yet"), "new list"); ok(not dat():find("\nlocked "), "locked list gone"); eq(M().locked, nil, "not locked"); eq(TB_MENU_INPUT_ISACTIVE, false, "keys free"); eq(deadFields(), 0, "no dead field")
 click("Add account"); typeText("Fresh"); key(13); typeText("f"); key(13); eq(#M().accounts, 1, "works again")
+
+-- a save that was cut off is finished from the backup, only then
+do
+    local whole, saved = dat(), backup(); eq(saved, whole .. "# complete\n", "backup of a plain list"); ok(whole:find("Fresh "), "with the account")
+    for _, size in ipairs({ 0, 1, 40, #whole - 1 }) do
+        put(DAT, whole:sub(1, size)); run(); eq(#M().accounts, 1, "cut off after " .. size .. " bytes: read"); eq(#M().unread, 0, "nothing unread"); eq(dat(), whole, "and written")
+    end
+    put(DAT, whole .. "Other 00\n"); run(); eq(#M().accounts, 2, "another list is left alone"); eq(#dat(), #whole + 9, "file untouched")
+    put(DAT, whole:sub(1, 40)); put(BACKUP, saved:sub(1, -5)); run(); eq(#M().accounts, 0, "a backup cut off itself isn't used"); eq(dat(), whole:sub(1, 40), "file untouched")
+    put(DAT, saved); run(); eq(#M().accounts, 1, "the backup put in place by hand"); eq(#M().unread, 0, "nothing unread")
+    -- the backup can't be written, or not all of it: accounts.dat stays
+    chat = {}; put(DAT, whole); local open = Files.Open
+    for what, broken in pairs({ closed = function() return {} end, cut = function(...) local f = open(...); f.writeLine = function() end; return f end }) do
+        Files.Open = function(path, mode) return (path == BACKUP and mode and broken or open)(path, mode) end
+        click("Add account"); typeText(what); key(13); typeText("x"); key(13); Files.Open = open
+        ok(said("Couldn't write"), what .. " backup: says so"); eq(dat(), whole, what .. " backup: list untouched")
+    end
+    put(BACKUP, saved); run()
+end
 
 -- a graphics reload loads every icon again; killed ones are left out
 LOADED = {}; call_hook("resolution_changed"); frame()

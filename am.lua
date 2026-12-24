@@ -2,8 +2,8 @@
 -- other servers and after a restart
 -- /ls am/am.lua
 --
--- The list is saved in accounts.dat beside this file. Never share that file: without a master password its
--- passwords are only scrambled and anyone who has it can read them, with one the whole list is encrypted.
+-- The list is saved in accounts.dat beside this file, with a copy in accounts_backup.dat. Never share those: without
+-- a master password the passwords are only scrambled and anyone can read them, with one the whole list is encrypted.
 -- The rest of the folder holds no accounts and is safe to share.
 require("toriui.uielement")
 
@@ -29,6 +29,7 @@ end
 
 local FOLDER = findFolder()
 local DATA_FILE = FOLDER .. "accounts.dat"
+local BACKUP_FILE = FOLDER .. "accounts_backup.dat"
 local GAME_ICONS = "../textures/menu/general/buttons/"
 local ICONS = {
     login = GAME_ICONS .. "arrowright.tga",
@@ -39,6 +40,7 @@ local ICONS = {
 }
 local HEADER = "# Account Manager's saved logins. Do not share this file: the passwords in it can be read."
 local LOCKED_HEADER = "# Account Manager's saved logins, encrypted with a master password."
+local BACKUP_END = "# complete" -- the backup's last line
 
 if ACCOUNT_MANAGER then pcall(ACCOUNT_MANAGER.quit) end
 
@@ -222,15 +224,20 @@ end
 ---@field key string
 
 local UNLOCK_TIME = 1 -- seconds an unlock may take on the PC that sets the password
-local MIN_ROUNDS = 1000
+local MIN_ROUNDS = 5000
+local SAMPLE = 500 -- rounds timed to find out how many fit in it
 
 ---@param password string
 ---@return Vault
 local function newVault(password)
-    local salt, from = newSalt(), os.clock_real()
-    stretch(password, salt, 100)
-    local rounds = math.floor(100 * UNLOCK_TIME / math.max(os.clock_real() - from, 0.001))
-    rounds = math.max(rounds, MIN_ROUNDS)
+    local salt, fastest = newSalt(), math.huge
+    -- the fastest of three: whatever else the PC does only slows a try down
+    for _ = 1, 3 do
+        local from = os.clock_real()
+        stretch(password, salt, SAMPLE)
+        fastest = math.min(fastest, os.clock_real() - from)
+    end
+    local rounds = math.max(math.floor(SAMPLE * UNLOCK_TIME / math.max(fastest, 0.001)), MIN_ROUNDS)
     return { rounds = rounds, salt = salt, key = stretch(password, salt, rounds) }
 end
 
@@ -297,18 +304,48 @@ local function readLine(line)
     local pass = hex and unscramble(hex)
     if pass then
         table.insert(Manager.accounts, { name = name, pass = pass })
-    elseif line ~= "" and line ~= HEADER and line ~= LOCKED_HEADER then
+    elseif line ~= "" and line ~= HEADER and line ~= LOCKED_HEADER and line ~= BACKUP_END then
         table.insert(Manager.unread, line)
     end
 end
 
+---@param path string
+---@return string? nil when there's no such file
+local function readFile(path)
+    local file = Files.Open(path)
+    if not file.data then return nil end
+    local text = file:readAll(true):gsub("\r", "")
+    file:close()
+    return text
+end
+
+---@param path string
+---@param text string
+---@return boolean
+local function writeFile(path, text)
+    local file = Files.Open(path, FILES_MODE_WRITE)
+    if not file.data then return false end
+    file:writeLine(text)
+    file:close()
+    return true
+end
+
+---A save that was cut off left only the start of what the backup has
+---@param text string
+---@return string
+local function repair(text)
+    local whole = (readFile(BACKUP_FILE) or ""):match("^(.*\n)" .. BACKUP_END .. "\n$")
+    if not whole or #text >= #whole or whole:sub(1, #text) ~= text then return text end
+    writeFile(DATA_FILE, whole)
+    return whole
+end
+
 local function loadAccounts()
-    local file = Files.Open(DATA_FILE)
-    if not file.data then return end -- none saved yet
-    for _, line in ipairs(file:readAll()) do
+    local text = readFile(DATA_FILE)
+    if not text then return end -- none saved yet
+    for line in repair(text):gmatch("[^\n]+") do
         if not Manager.locked and line:find(LOCKED_LINE) then Manager.locked = line else readLine(line) end
     end
-    file:close()
     sortAccounts()
 end
 
@@ -329,18 +366,17 @@ local function saveAccounts()
     for _, account in ipairs(Manager.accounts) do
         table.insert(lines, account.name .. " " .. scramble(account.pass))
     end
+    for _, line in ipairs(Manager.unread) do table.insert(lines, line) end -- can hold a password too
     if Manager.vault then
         lines = { LOCKED_HEADER, seal(Manager.vault, table.concat(lines, "\n")) }
     else
         table.insert(lines, 1, HEADER)
     end
-    for _, line in ipairs(Manager.unread) do table.insert(lines, line) end
 
-    local file = Files.Open(DATA_FILE, FILES_MODE_WRITE) -- empties it, so everything is ready before
-    if not file.data then return false end
-    for _, line in ipairs(lines) do file:writeLine(line) end
-    file:close()
-    return true
+    -- writing empties a file first: accounts.dat comes after the checked backup, so one of them is always whole
+    local text = table.concat(lines, "\n") .. "\n"
+    local backup = text .. BACKUP_END .. "\n"
+    return writeFile(BACKUP_FILE, backup) and readFile(BACKUP_FILE) == backup and writeFile(DATA_FILE, text)
 end
 
 ---@param account SavedAccount?
@@ -751,6 +787,8 @@ local function openAccountForm(account, typed)
     })
 end
 
+local GOOD_LENGTH = 12 -- characters: a shorter master password works, with a tip
+
 local function openMasterForm()
     if Manager.locked then return end -- a save would replace the locked list
     local vault = Manager.vault
@@ -766,7 +804,8 @@ local function openMasterForm()
             if not vault and new == "" then return "Fill in both fields" end
             Manager.vault = new ~= "" and newVault(new) or nil
             if applyChange() then
-                say(new ~= "" and "Master password set" or "Master password turned off", COLORS.VIOLET)
+                local tip = utf8.safe_len(new) < GOOD_LENGTH and ", a longer one is safer" or ""
+                say(new ~= "" and "Master password set" .. tip or "Master password turned off", COLORS.VIOLET)
             else
                 Manager.vault = vault
                 refreshList()
@@ -867,6 +906,11 @@ local function fillLock()
     if popup then popup:moveTo(-popup.size.w, ICON_BUTTON + 4) end -- negative x: from the right edge
 end
 
+local function reportUnread()
+    if #Manager.unread == 0 then return end
+    say("Couldn't read " .. #Manager.unread .. " saved line(s), kept in the file", COLORS.RED)
+end
+
 ---The master password's field in place of the locked list. It starts with the keyboard, a click elsewhere, Esc or
 ---F1 gives that back to the game
 local function fillUnlock()
@@ -893,7 +937,9 @@ local function fillUnlock()
         setLine("Unlocking...")
         afterDraw(function()
             busy = false
-            if unlock(password) then refreshList() else setLine("Wrong password") end
+            if not unlock(password) then return setLine("Wrong password") end
+            reportUnread()
+            refreshList()
         end)
     end
     y = y + FIELD_H + 8
@@ -1037,7 +1083,5 @@ function handle.quit() window:kill() end
 
 loadAccounts()
 Manager.current = PlayerInfo.Get().username
-if #Manager.unread > 0 then
-    say("Couldn't read " .. #Manager.unread .. " saved line(s), kept in the file", COLORS.RED)
-end
+if not Manager.locked then reportUnread() end -- else after the unlock
 refreshList()

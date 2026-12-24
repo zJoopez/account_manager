@@ -7,7 +7,7 @@ REPO = "./"
 BOX = (os.getenv("TEMP") or ".") .. "/account_manager_test_"
 
 local function clean()
-    for _, name in ipairs({ "am_accounts.dat", "zips_am_accounts.dat" }) do os.remove(BOX .. name) end
+    for _, name in ipairs({ "am_accounts.dat", "am_accounts_backup.dat", "zips_am_accounts.dat", "zips_am_accounts_backup.dat" }) do os.remove(BOX .. name) end
 end
 
 clean()

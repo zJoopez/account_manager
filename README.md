@@ -29,13 +29,15 @@ The lock above the list sets one, and is dimmed while there is none. It encrypts
 too. The list then starts locked each time the script is loaded, with a field to type the password in.
 Click anywhere else to play with the list still locked.
 
-Unlocking takes about a second, which slows down anyone guessing passwords on a copied file. If you
-forget it, the list can't be recovered: **Forgot it?** starts a new one.
+Unlocking takes about a second, which slows down anyone guessing passwords on a copied file. A longer
+password (12 characters or more) helps most. If you forget it, the list can't be recovered:
+**Forgot it?** starts a new one.
 
 ## Safety
 
-- Your list is saved in `accounts.dat` in the script's folder. **Never share that file.** To share the
-  script, share the folder without it. Without a master password, its passwords are only scrambled.
+- Your list is saved in `accounts.dat` in the script's folder, with a copy in `accounts_backup.dat` in case
+  a save is cut off. **Never share those files.** To share the script, share the folder without them.
+  Without a master password, the passwords in them are only scrambled.
 - With a master password, the list stays encrypted until you unlock it. Only run scripts you trust
   alongside this one.
 
