@@ -57,7 +57,8 @@ if ACCOUNT_MANAGER then pcall(ACCOUNT_MANAGER.quit) end
 ---@field overlay UIElement? the open form or question
 ---@field vault Vault? the master password's key, none: the list isn't encrypted
 ---@field locked string? the encrypted list from the file, until the master password opens it
--- Other scripts can read every global: nothing that leads to a password may be reachable from one
+-- Other scripts can read every global: nothing that leads to a password may be reachable from one. Text fields are,
+-- while they're open
 local Manager = { accounts = {}, unread = {}, current = "" }
 local handle = {}
 ACCOUNT_MANAGER = handle
@@ -78,20 +79,22 @@ local K = {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 }
 
+---Bit calls are the slow part, so sums stand in for some of SHA-256's. They stay far under 2^51, the most bit takes
 ---@param state integer[] 8 words
 ---@param w integer[] the block's 16 words, gets filled up to 64
 ---@return integer[] state
 local function compress(state, w)
     for i = 17, 64 do
         local x, y = w[i - 15], w[i - 2]
-        w[i] = tobit(w[i - 16] + bxor(ror(x, 7), ror(x, 18), rshift(x, 3))
-            + w[i - 7] + bxor(ror(y, 17), ror(y, 19), rshift(y, 10)))
+        w[i] = w[i - 16] + bxor(ror(x, 7), ror(x, 18), rshift(x, 3))
+            + w[i - 7] + bxor(ror(y, 17), ror(y, 19), rshift(y, 10))
     end
     local a, b, c, d, e, f, g, h = unpack(state)
     for i = 1, 64 do
-        local t1 = h + bxor(ror(e, 6), ror(e, 11), ror(e, 25)) + bxor(g, band(e, bxor(f, g))) + K[i] + w[i]
-        local t2 = bxor(ror(a, 2), ror(a, 13), ror(a, 22)) + bxor(band(a, b), band(a, c), band(b, c))
-        h, g, f, e, d, c, b, a = g, f, e, tobit(d + t1), c, b, a, tobit(t1 + t2)
+        local t1 = h + bxor(ror(e, 6), ror(e, 11), ror(e, 25)) + band(e, f) + g - band(e, g) + K[i] + w[i]
+        local both = band(a, b)
+        local t2 = bxor(ror(a, 2), ror(a, 13), ror(a, 22)) + both + band(c, a + b - 2 * both)
+        h, g, f, e, d, c, b, a = g, f, e, tobit(d + t1), c, b, a, t1 + t2
     end
     return {
         tobit(state[1] + a), tobit(state[2] + b), tobit(state[3] + c), tobit(state[4] + d),
@@ -403,6 +406,7 @@ local PAD, ROW_H, BUTTON_H, STATUS_H = 10, 34, 36, 36
 local ICON_BUTTON = ROW_H - 8
 local TOP, FOOT_GAP, FOOT_H, BOTTOM = 15, 10, 15, 6 -- title and footer as in Replay Focus
 local SCROLLBAR_W = 18
+local ESC, F1 = 27, 282 -- key codes
 
 ---@class ButtonStyle
 ---@field bg number[]
@@ -468,17 +472,26 @@ local function addButton(parent, x, y, w, h, label, onClick, icon, style)
     return button
 end
 
+---@param element UIElement
+---@param text string
+---@param align UIElementTextAlign? default CENTERMID
+---@param scale number? default SMALL_TEXT
+---@param font FontId? default FONT
+local function setText(element, text, align, scale, font)
+    element:addAdaptedText(true, text, nil, nil, font or FONT, align or CENTERMID, scale or SMALL_TEXT)
+end
+
 ---@param parent UIElement
 ---@param x number
 ---@param y number
 ---@param w number
 ---@param h number
 ---@param text string
----@param align UIElementTextAlign
----@param scale number
-local function addText(parent, x, y, w, h, text, align, scale)
-    local element = parent:addChild({ pos = { x, y }, size = { w, h } })
-    element:addAdaptedText(true, text, nil, nil, FONT, align, scale)
+---@param align UIElementTextAlign?
+---@param scale number?
+---@param font FontId?
+local function addText(parent, x, y, w, h, text, align, scale, font)
+    setText(parent:addChild({ pos = { x, y }, size = { w, h } }), text, align, scale, font)
 end
 
 local window, area = TBMenu:spawnMoveableWindow({
@@ -487,11 +500,9 @@ local window, area = TBMenu:spawnMoveableWindow({
 -- interactive: clicks between the buttons don't reach the fight behind
 local body = area:addChild({ interactive = true })
 local bodyW, bodyH = body.size.w, body.size.h
-local title = body:addChild({ pos = { PAD, TOP }, size = { bodyW - PAD * 2, 30 } })
-title:addAdaptedText(true, "Account Manager", nil, nil, FONTS.MEDIUM, CENTER, 0.9)
+addText(body, PAD, TOP, bodyW - PAD * 2, 30, "Account Manager", CENTER, 0.9, FONTS.MEDIUM)
 for i, text in ipairs({ "F1 shows/hides window", "script by joopez" }) do
-    local line = body:addChild({ pos = { PAD, bodyH - BOTTOM - FOOT_H * (3 - i) }, size = { bodyW - PAD * 2, FOOT_H } })
-    line:addAdaptedText(true, text, nil, nil, FONTS.SMALL, CENTER, 0.8)
+    addText(body, PAD, bodyH - BOTTOM - FOOT_H * (3 - i), bodyW - PAD * 2, FOOT_H, text, CENTER, 0.8, FONTS.SMALL)
 end
 
 local statusY = TOP + 30
@@ -516,7 +527,7 @@ end
 
 ---@param text string
 local function setStatus(text)
-    statusLine:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, TEXT)
+    setText(statusLine, text, CENTERMID, TEXT)
 end
 
 local function showLoggedIn()
@@ -576,7 +587,7 @@ local function askFirst(question, onYes, onNo)
     field:addCustomDisplay(function() field.keyboard = true end) -- any click takes the focus off it
     field:addEnterAction(function() answer(onYes) end)
     field:addKeyboardHandlers(nil, function(key)
-        if key == 27 then answer(onNo) end
+        if key == ESC then answer(onNo) end
     end)
     focusField(field)
     field:enableMenuKeyboard()
@@ -696,12 +707,11 @@ local function openForm(options)
     local fields = {}
     for i, spec in ipairs(options.fields) do
         local y = 4 + i * 40
-        addText(box, PAD, y, labelW, FIELD_H, spec.label, LEFTMID, SMALL_TEXT)
+        addText(box, PAD, y, labelW, FIELD_H, spec.label, LEFTMID)
         fields[i] = addField(box, PAD + labelW, y, w - PAD * 2 - labelW, spec.text, spec.label, spec.secret)
     end
     local noteLine = box:addChild({ pos = { PAD, 42 + #fields * 40 }, size = { w - PAD * 2, 26 } })
-    local function setNote(text) noteLine:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, SMALL_TEXT) end
-    if options.note then setNote(options.note) end
+    if options.note then setText(noteLine, options.note) end
 
     -- any click takes the focus off the fields, and typing would then play the game behind the form
     local function refocus()
@@ -726,12 +736,12 @@ local function openForm(options)
                 if onClosed then onClosed() end
                 return
             end
-            setNote(problem)
+            setText(noteLine, problem)
             refocus()
         end
         if not options.busy then return finish() end
         busy = true
-        setNote(options.busy)
+        setText(noteLine, options.busy)
         refocus()
         afterDraw(function()
             if not overlay.destroyed then finish() end
@@ -748,7 +758,7 @@ local function openForm(options)
         field:addEnterAction(following and function() focusField(following) end or confirm)
         -- on the release: the game's menu opens on it too, and only a focused field stops that
         field:addKeyboardHandlers(nil, function(key)
-            if key == 27 then close() end
+            if key == ESC then close() end
         end)
     end
     focusField(fields[1])
@@ -922,8 +932,7 @@ local function fillUnlock()
     addIcon(panel, (panelW - iconSize) / 2, y, iconSize, iconSize, ICONS.lock)
     y = y + iconSize
     local line = panel:addChild({ pos = { x, y }, size = { w, lineH } })
-    local function setLine(text) line:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, SMALL_TEXT) end
-    setLine("The list is locked")
+    setText(line, "The list is locked")
     y = y + lineH + 6
     local field = addField(panel, x, y, w, nil, "Master password", true, PANEL_BUTTON)
 
@@ -934,10 +943,10 @@ local function fillUnlock()
         local password = fieldValue(field)
         if password == "" then return end
         busy = true
-        setLine("Unlocking...")
+        setText(line, "Unlocking...")
         afterDraw(function()
             busy = false
-            if not unlock(password) then return setLine("Wrong password") end
+            if not unlock(password) then return setText(line, "Wrong password") end
             reportUnread()
             refreshList()
         end)
@@ -952,7 +961,7 @@ local function fillUnlock()
         interactive = true,
         uiColor = { 1, 1, 1, 0.75 },
     })
-    link:addAdaptedText(true, "Forgot it?", nil, nil, FONT, CENTERMID, SMALL_TEXT)
+    setText(link, "Forgot it?")
     -- no background: the text brightens under the mouse
     link:addCustomDisplay(true, function() link.uiColor[4] = link.hoverState == BTN_NONE and 0.75 or 1 end, true)
     link:addMouseUpHandler(function()
@@ -967,22 +976,19 @@ local function fillUnlock()
     -- F1 on the press: the release then reaches every script's own F1. Esc on the release: the game's menu opens on
     -- it, and only a focused field stops that
     field:addKeyboardHandlers(function(key)
-        if key == 282 then dropFocus(field) end
+        if key == F1 then dropFocus(field) end
     end, function(key)
-        if key == 27 then dropFocus(field) end
+        if key == ESC then dropFocus(field) end
     end)
     field.killAction = function() dropFocus(field) end
     focusField(field)
 end
 
 local function fillList()
-    if Manager.locked then
-        footer:hide()
-        return fillUnlock()
-    end
+    if Manager.locked then return fillUnlock() end
     footer:show()
     if #Manager.accounts == 0 then
-        addText(listHolder, 0, 0, listHolder.size.w, listH, "No accounts yet", CENTERMID, SMALL_TEXT)
+        addText(listHolder, 0, 0, listHolder.size.w, listH, "No accounts yet")
         return
     end
 
@@ -1068,7 +1074,7 @@ end)
 
 -- F1 shows / hides, not swallowed: the other scripts' windows toggle too. Not while a form or question is open
 add_hook("key_up", NAME, function(key)
-    if key ~= 282 or Manager.overlay then return end
+    if key ~= F1 or Manager.overlay then return end
     if window.displayed then window:hide(true) else window:show(true) end
     matchWindow()
 end)

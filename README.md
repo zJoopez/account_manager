@@ -43,7 +43,7 @@ password (12 characters or more) helps most. If you forget it, the list can't be
 
 ## Tests
 
-From the `am` folder inside `data/script`, with Lua 5.1:
+In the repo, not in the zip. From the `am` folder inside `data/script`, with Lua 5.1:
 
 ```
 lua5.1 tests/run.lua [another install's data/script folder]
