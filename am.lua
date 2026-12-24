@@ -1,20 +1,21 @@
 -- Account Manager: a list of saved accounts, click one to log in. The game then keeps that account, also on
 -- other servers and after a restart
--- /ls account_manager/account_manager.lua
+-- /ls am/am.lua
 --
 -- The list is saved in accounts.dat beside this file. Never share that file: without a master password its
 -- passwords are only scrambled and anyone who has it can read them, with one the whole list is encrypted.
 -- The rest of the folder holds no accounts and is safe to share.
 require("toriui.uielement")
 
-local NAME = "account_manager" -- the script's file and folder, and its hook set
+local NAME = "account_manager" -- its hook set
+local FILE = "am" -- the script's file and folder: short, as it's typed in chat
 
 -- The game gives scripts no chunk names, so this file can't know its own path. Its folder is the one under
 -- data/script (or one level down: a zip unzipped into its own folder) that has this file
 ---@return string
 local function findFolder()
-    local function has(dir) return Files.Exists(dir .. NAME .. ".lua") end
-    if has(NAME .. "/") then return NAME .. "/" end
+    local function has(dir) return Files.Exists(dir .. FILE .. ".lua") end
+    if has(FILE .. "/") then return FILE .. "/" end
     for _, name in ipairs(get_folders("data/script") or {}) do
         if not name:match("^%.") then
             if has(name .. "/") then return name .. "/" end
@@ -23,7 +24,7 @@ local function findFolder()
             end
         end
     end
-    return NAME .. "/"
+    return FILE .. "/"
 end
 
 local FOLDER = findFolder()
@@ -765,7 +766,7 @@ local function openMasterForm()
             if not vault and new == "" then return "Fill in both fields" end
             Manager.vault = new ~= "" and newVault(new) or nil
             if applyChange() then
-                say(new ~= "" and "Master password set" or "Master password turned off", COLORS.GREEN)
+                say(new ~= "" and "Master password set" or "Master password turned off", COLORS.VIOLET)
             else
                 Manager.vault = vault
                 refreshList()

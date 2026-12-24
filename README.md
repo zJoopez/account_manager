@@ -8,10 +8,10 @@ Built for Toribash 5.76 and up.
 ## Install
 
 1. Download `account_manager.zip` and unzip it into Toribash's `data/script` folder. You get
-   `data/script/account_manager/account_manager.lua`.
-2. In game, type `/ls account_manager/account_manager.lua` in chat.
+   `data/script/am/am.lua`.
+2. In game, type `/ls am/am.lua` in chat.
 
-Another folder name works too (`/ls <folder>/account_manager.lua`), also one folder deeper. To move it to
+Another folder name works too (`/ls <folder>/am.lua`), also one folder deeper. To move it to
 another Toribash install, copy the whole folder: your saved list comes along.
 
 ## Use
@@ -41,7 +41,7 @@ forget it, the list can't be recovered: **Forgot it?** starts a new one.
 
 ## Tests
 
-From the `account_manager` folder inside `data/script`, with Lua 5.1:
+From the `am` folder inside `data/script`, with Lua 5.1:
 
 ```
 lua5.1 tests/run.lua [another install's data/script folder]

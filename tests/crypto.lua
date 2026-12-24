@@ -54,7 +54,7 @@ local function eq(a, b, what)
 end
 
 -- the section between these comments, with a fast key: how many rounds is checked on its own
-local file = assert(REAL_OPEN(REPO .. "account_manager.lua", "r"))
+local file = assert(REAL_OPEN(REPO .. "am.lua", "r"))
 local source = file:read("*a")
 file:close()
 local code = source:sub(source:find("-- Encryption:", 1, true), source:find("-- Saved list", 1, true) - 1)

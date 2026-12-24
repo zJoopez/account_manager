@@ -9,7 +9,7 @@ for _, m in ipairs({ "toriui.uielement", "toriui.uitween", "system.iofiles", "sy
     if not ok then say("LOAD", m, tostring(err)) end
 end
 if not (TBMenu and TBMenu.spawnMoveableWindow and UIElement.handleMouseDn) then error("the game's UI code didn't load") end
-local SCRIPT_REL, DAT = "account_manager/account_manager.lua", "account_manager/accounts.dat"
+local SCRIPT_REL, DAT = "am/am.lua", "am/accounts.dat"
 local passed, failed = 0, 0
 local function ok(cond, what) if cond then passed = passed + 1 else failed = failed + 1; say("  FAIL", what) end end
 local function eq(a, b, what) ok(a == b, what .. ": expected " .. tostring(b) .. ", got " .. tostring(a)) end
@@ -96,7 +96,7 @@ function M() local f, i = HOOKS.login.account_manager, 1
 local function run() -- the key made quickly: how it's made is checked on its own
     local h = assert(io.open(SCRIPT_REL, "r")); local code = h:read("*a"); h:close()
     local n, m; code, n = code:gsub("MIN_ROUNDS = 1000", "MIN_ROUNDS = 5"); code, m = code:gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 ")
-    assert(n == 1 and m == 1); assert(loadstring(code, "@account_manager.lua"))() end
+    assert(n == 1 and m == 1); assert(loadstring(code, "@am.lua"))() end
 -- what another script can find: everything reachable from a global, without the debug library
 local function reach(secret)
     local seen, todo = {}, { { _G, "_G" } }
@@ -387,7 +387,7 @@ eq(again, #LOADED, "reloaded without unloading"); eq(again, 3 * #M().accounts + 
 -- the folder: found one level down when not under its own name
 local exists, folders = Files.Exists, get_folders
 get_folders = function(dir) if dir == "data/script" then return { ".git", "a", "zips" } elseif dir == "data/script/zips" then return { "x", "am" } end return {} end
-Files.Exists = function(path) return path == "zips/am/account_manager.lua" end
+Files.Exists = function(path) return path == "zips/am/am.lua" end
 run(); click("Add account"); typeText("Moved"); key(13); typeText("m"); key(13)
 local fh = io.open("zips/am/accounts.dat", "rb"); ok(fh and fh:read("*a"):find("Moved "), "saved in the found folder"); if fh then fh:close() end
 Files.Exists, get_folders = exists, folders
