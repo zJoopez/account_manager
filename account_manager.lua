@@ -359,9 +359,9 @@ end
 
 local FONT = FONTS.LMEDIUM
 local TEXT, SMALL_TEXT = 0.7, 0.6
-local WINDOW_W, WINDOW_H = 360, 475
+local WINDOW_W, WINDOW_H = 360, 479
 local PAD, ROW_H, BUTTON_H = 10, 34, 36
-local TOP, FOOT_H, BOTTOM = 15, 15, 6 -- title and footer as in Replay Focus
+local TOP, FOOT_GAP, FOOT_H, BOTTOM = 15, 10, 15, 6 -- title and footer as in Replay Focus
 local SCROLLBAR_W = 18
 
 -- A graphics reload makes loaded textures' ids point at nothing, so icons load again then. Weak keys: killed
@@ -434,11 +434,11 @@ title:addAdaptedText(true, "Account Manager", nil, nil, FONTS.MEDIUM, CENTER, 0.
 addText(body, PAD, TOP + 30, bodyW - PAD * 2, 36, "Click an account to log in", CENTERMID, TEXT)
 for i, text in ipairs({ "F1 shows/hides window", "script by joopez" }) do
     local line = body:addChild({ pos = { PAD, bodyH - BOTTOM - FOOT_H * (3 - i) }, size = { bodyW - PAD * 2, FOOT_H } })
-    line:addAdaptedText(true, text, nil, nil, FONTS.SMALL, CENTER, 0.6)
+    line:addAdaptedText(true, text, nil, nil, FONTS.SMALL, CENTER, 0.8)
 end
 
 local listY = TOP + 30 + 36
-local buttonsY = bodyH - BOTTOM - FOOT_H * 2 - 6 - BUTTON_H
+local buttonsY = bodyH - BOTTOM - FOOT_H * 2 - FOOT_GAP - BUTTON_H
 local listH = math.floor((buttonsY - PAD - 28 - listY) / ROW_H) * ROW_H
 local listHolder = body:addChild({ pos = { PAD, listY }, size = { bodyW - PAD * 2, listH } })
 local statusLine = body:addChild({ pos = { PAD, listY + listH + 4 }, size = { bodyW - PAD * 2, 24 } })
