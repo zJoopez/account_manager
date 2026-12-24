@@ -9,7 +9,7 @@ utf8 = setmetatable({ len = function(s) local _, n = s:gsub("[^\128-\191]", "") 
 io.open = function(path, mode)
     local boxed = BOX .. path:gsub("[/\\]", "_")
     if (mode or "r"):find("[wa+]") or path:find("%.dat$") then return realOpen(boxed, mode) end
-    local own = path:match("^account_manager/(.+%.lua)$") or path:match("^account_manager/(textures/.+)$")
+    local own = path:match("^account_manager/(.+%.lua)$")
     return realOpen(boxed, mode) or (own and realOpen(REPO .. own, mode)) or realOpen(ROOT .. "/" .. path, mode)
 end
 bit = bit or {}

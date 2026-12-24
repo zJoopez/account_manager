@@ -16,7 +16,8 @@ another Toribash install, copy the whole folder: your saved list comes along.
 
 ## Use
 
-- **Add account** saves a name and password. Click a row to log in as that account.
+- **Add account** saves a name and password. Click a row to log in as that account; the check mark
+  shows the one you're on.
 - In a room you're moved to spectators first, as the server only switches accounts for spectators.
 - In single player the free play game restarts.
 - The row buttons edit or remove an account. Edit fills in the saved password as stars, **Show** reveals it.
@@ -24,9 +25,12 @@ another Toribash install, copy the whole folder: your saved list comes along.
 
 ## Master password (optional)
 
-**Master password** encrypts the whole list, names too. The script then asks for it each time it's
-loaded. Unlocking takes about a second, which slows down anyone guessing passwords on a copied file.
-If you forget it, the list can't be recovered: **Forgot it** starts a new one.
+The lock above the list sets one, and is dimmed while there is none. It encrypts the whole list, names
+too. The list then starts locked each time the script is loaded, with a field to type the password in.
+Click anywhere else to play with the list still locked.
+
+Unlocking takes about a second, which slows down anyone guessing passwords on a copied file. If you
+forget it, the list can't be recovered: **Forgot it?** starts a new one.
 
 ## Safety
 

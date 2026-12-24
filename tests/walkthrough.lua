@@ -70,6 +70,15 @@ get_world_state = function() return { game_type = gameType } end
 os.clock_real = function() return now end
 local function commands() local t = {} for i, c in ipairs(sent) do t[i] = c[1]:gsub("%s+$", "") end return table.concat(t, ", ") end
 local deaf, connectSilenced = false, nil
+local nick = "[tag]Current" -- the game's own name for who's logged in
+local chat = {} -- as in the game: nothing arrives while a console hook returns 1
+echo = function(text) if not (HOOKS.console and HOOKS.console.__uiManager) then chat[#chat + 1] = text end end
+local function said(text) -- one line since the last look, with that text
+    local lines = chat; chat = {}
+    return #lines == 1 and lines[1]:find("^%^%d%d%[AccountManager%] %^%d%d%u") ~= nil and lines[1]:find(text, 1, true) ~= nil
+end
+local function quiet() local n = #chat; chat = {}; return n == 0 end
+get_master = function() return { master = { nick = nick } } end
 start_new_game = function() sent[#sent + 1] = { "new" }; gameType = 0 end
 run_cmd = function(cmd, online, silent)
     sent[#sent + 1] = { cmd, online, silent }
@@ -117,18 +126,38 @@ ok(shows("No accounts yet"), "empty list text"); ok(shows("Account Manager") and
 local DATA = ROOT .. "/.."
 ok(shows("Logged in as Current"), "current user without the clan tag")
 local function f1() HOOKS.key_up.account_manager(282) end
-f1(); ok(not shows("Click an account") and not shows("Add account"), "F1 hides"); f1(); ok(shows("Click an account") and shows("Add account") and shows("F1 shows/hides window"), "F1 shows")
-click("Add account"); f1(); ok(shows("Username") and shows("Click an account"), "F1 does nothing while a form is open"); key(27); eq(M().overlay, nil, "form closed")
+f1(); ok(not shows("Logged in as") and not shows("Add account") and not findIcon("locked.tga"), "F1 hides"); f1(); ok(shows("Logged in as") and shows("Add account") and findIcon("locked.tga") and shows("F1 shows/hides window"), "F1 shows"); ok(not shows("Set a master password"), "F1 leaves the tooltip hidden")
+click("Add account"); f1(); ok(shows("Username") and shows("Logged in as"), "F1 does nothing while a form is open"); key(27); eq(M().overlay, nil, "form closed")
+
+-- not logged in: the status says what to do; the lock's tooltip and brightness follow the master password
+local function status() for _, text in ipairs({ "Not logged in", "Click an account to log in", "Logged in as Current" }) do if shows(text) then return text end end end
+local getUser = PlayerInfo.Get
+PlayerInfo.Get = function() return { username = "" } end
+run(); eq(status(), "Not logged in", "logged out, empty list")
+f = io.open(DAT, "w"); f:write("Some 00\n"); f:close(); run(); eq(#M().accounts, 1, "one account read")
+eq(status(), "Click an account to log in", "logged out, accounts in the list")
+PlayerInfo.Get = getUser; f = io.open(DAT, "w"); f:close(); run()
+local function lockAlpha() local e = findIcon("locked.tga"); return e and e.imageColor[4] end
+local function lockTip(text)
+    frame(); local e = findIcon("locked.tga"); if not e then return false end
+    UIElement.handleMouseHover(1, 1); UIElement.handleMouseHover(e.pos.x + 9, e.pos.y + 9)
+    frame(); now = now + 1; frame()
+    local shown = shows(text)
+    local tip = find(text); ok(tip and tip.pos.y > e.pos.y + e.size.h and tip.pos.x + tip.size.w <= WIN_W, "tooltip under the lock, on screen")
+    UIElement.handleMouseHover(1, 1); frame(); ok(not shows(text), "tooltip gone")
+    return shown
+end
+ok(lockTip("Set a master password"), "tooltip while off"); ok(lockAlpha() < 0.5, "lock dimmed while off")
 
 -- add by keyboard: name, Tab, password, Enter
-click("Add account"); ok(shows("Username"), "form opens")
+click("Add account"); ok(shows("Username"), "form opens"); eq(find("Show").bgColor, TB_MENU_DEFAULT_DARKER_COLOR, "usual button color in a form")
 typeText("Zed"); key(9); typeText("Pa^ss%1"); frame()
 ok(not shows("Pa^"), "password hidden"); ok(shows("*******"), "stars drawn")
 click("Show"); ok(shows("Pa^ss%1"), "password shown after Show"); ok(find("Hide"), "Hide after Show"); eq(TB_MENU_INPUT_ISACTIVE, true, "still typing after Show")
 typeText("!"); key(13)
 eq(#M().accounts, 1, "saved by Enter"); eq(M().accounts[1].pass, "Pa^ss%1!", "password text")
 eq(M().overlay, nil, "form closed"); eq(TB_MENU_INPUT_ISACTIVE, false, "keyboard released")
-ok(shows("Saved Zed"), "saved message"); ok(not dat():find("Pa^ss", 1, true), "password not readable in the file")
+ok(shows("Zed") and shows("Logged in as Current") and quiet(), "saved: in the list, no message"); ok(not dat():find("Pa^ss", 1, true), "password not readable in the file")
 
 -- refused input, then the mouse
 click("Add account"); click("Save"); ok(shows("Fill in both fields"), "empty form refused")
@@ -151,9 +180,9 @@ eq(commands(), SOLO:format("Zed Pa^ss%1!"), "single player: order"); eq(gameType
 ok(connectSilenced, "failed connect not shown in chat"); ok(shows("Logged in as Zed"), "single player: success text"); eq(M().asked, nil, "single player: not stuck")
 sent = {}; answer = false; click("Amy"); for _ = 1, 5 do frame() end
 eq(commands(), "connect 127.0.0.1 0, login Amy pw2, new", "single player: failed login not remembered, free play again")
-ok(shows("Couldn't log in as Amy"), "single player: failure text"); eq(M().current, "Zed", "single player: current kept"); answer = true
+ok(said("Couldn't log in: "), "single player: failure in chat"); ok(shows("Logged in as Zed"), "single player: failure, still on Zed"); eq(M().current, "Zed", "single player: current kept"); answer = true
 sent = {}; deaf = true; click("Amy"); for _ = 1, 5 do frame() end
-ok(shows("didn't take the login"), "no answer reported"); eq(gameType, 0, "no answer: free play again"); eq(M().asked, nil, "no answer: not stuck"); deaf = false
+ok(said("didn't take the login"), "no answer reported"); ok(shows("Logged in as Zed"), "no answer: login state back"); eq(gameType, 0, "no answer: free play again"); eq(M().asked, nil, "no answer: not stuck"); deaf = false
 M().current = "Current"; sent = {}
 
 hidden("Pa^ss%1!", "saved and logged in"); hidden("pw2", "second account")
@@ -168,7 +197,7 @@ eq(commands(), "login Zed Pa^ss%1!, rememberme", "spectating: login, then rememb
 ok(shows("Logged in as Zed"), "success text"); eq(M().current, "Zed", "current")
 sent = {}; answer = false; click("Amy"); for _ = 1, 5 do frame() end
 eq(commands(), "login Amy pw2", "a failed login isn't remembered")
-ok(shows("Couldn't log in as Amy"), "failure text"); eq(M().current, "Zed", "current kept"); eq(M().asked, nil, "not stuck")
+ok(said("Couldn't log in: "), "failure in chat"); eq(M().current, "Zed", "current kept"); eq(M().asked, nil, "not stuck")
 answer = true
 
 -- the room is left while the login waits: done the single player way
@@ -178,7 +207,7 @@ gameType, sent = 1, {}; click("Zed"); for _ = 1, 5 do frame() end; eq(M().curren
 
 -- in a room: spectate, wait for the server, log in
 gameType, sent, specWorks, me.spectator = 1, {}, false, false
-click("Amy"); ok(shows("Spectating first..."), "spectating text"); for _ = 1, 20 do frame() end
+click("Amy"); ok(shows("Logging in as Amy..."), "text while waiting to spectate"); for _ = 1, 20 do frame() end
 eq(commands(), "spec", "waits for the server"); eq(sent[1][2], 1, "spec is sent to the server")
 me.spectator = true; for _ = 1, 5 do frame() end
 eq(commands(), "spec, login Amy pw2, rememberme", "room: spectate, login, remember")
@@ -186,26 +215,63 @@ sent = {}; click("Zed"); for _ = 1, 5 do frame() end
 eq(commands(), "login Zed Pa^ss%1!, rememberme", "already spectating: no spec")
 sent = {}; me.spectator = false; click("Amy"); for _ = 1, 5 do frame() end; eq(commands(), "spec", "no answer yet")
 now = now + 4; for _ = 1, 5 do frame() end; eq(commands(), "spec, login Amy pw2, rememberme", "tried anyway after the wait")
-sent, me.spectator = {}, true; clickIcon("login.tga", 2); wait(); eq(commands(), "login Zed Pa^ss%1!, rememberme", "a click on the row's icon logs in")
-local use = findIcon("login.tga", 2); eq(use and IMAGES[use], "account_manager/textures/login.tga", "login icon path")
-local name = find("Zed"); ok(use and name and name.pos.x >= use.pos.x + use.size.w, "name right of the icon")
-local fh = REAL_OPEN(REPO .. "textures/login.tga", "rb"); ok(fh, "login icon exists"); if fh then fh:close() end
-for _, n in ipairs({ "edit.tga", "trash.tga" }) do fh = REAL_OPEN(DATA .. "/textures/menu/general/buttons/" .. n, "rb"); ok(fh, "game icon exists: " .. n); if fh then fh:close() end end
+sent, me.spectator = {}, true; clickIcon("arrowright.tga"); wait(); eq(commands(), "login Zed Pa^ss%1!, rememberme", "a click on the row's icon logs in")
+local mark, zedName, other = findIcon("checkmark.tga"), find("Zed"), find("Amy"); ok(mark and not findIcon("checkmark.tga", 2), "one checkmark")
+ok(mark and math.abs(mark.pos.y + mark.size.h / 2 - zedName.pos.y - zedName.size.h / 2) < 1, "on the account logged in"); ok(mark and mark.pos.x + mark.size.w <= zedName.pos.x and zedName.pos.x == other.pos.x, "names lined up")
+local use = findIcon("arrowright.tga"); ok(use and use.size.h == use.size.w * 2, "arrow in its own shape")
+local name = find("Amy"); ok(use and name and name.pos.x >= use.pos.x + use.size.w, "name right of the icon")
+local fh
+for _, n in ipairs({ "arrowright.tga", "edit.tga", "trash.tga", "checkmark.tga", "locked.tga" }) do fh = REAL_OPEN(DATA .. "/textures/menu/general/buttons/" .. n, "rb"); ok(fh, "game icon exists: " .. n); if fh then fh:close() end end
 gameType, specWorks = 0, true
 
--- edit (rename onto another), remove
+-- the account logged in: nothing sent, unless the game's menu logged it out
+gameType, me.spectator, nick, sent = 1, false, "[tag]Zed", {}
+eq(M().current, "Zed", "on Zed"); click("Zed"); ok(shows("Logged in as Zed") and quiet(), "no message"); wait()
+eq(#sent, 0, "already logged in: nothing sent"); eq(me.spectator, false, "still playing"); eq(M().asked, nil, "already logged in: not stuck")
+me.spectator, nick = true, ""; click("Zed"); wait(); eq(commands(), "login Zed Pa^ss%1!, rememberme", "logged out in the game's menu: logs in")
+gameType, nick = 0, "[tag]Current"
+
+-- a name that's saved already: asks first, Cancel goes back to what was typed
+click("Add account"); typeText("aMY"); key(13); typeText("other"); key(13)
+ok(shows("Amy is already saved. Replace it?") and not shows("Username"), "asks before replacing"); eq(M().accounts[1].pass, "pw2", "nothing replaced yet")
+click("BUTTONCANCEL"); ok(shows("Add account") and shows("Username"), "back in the form"); eq(fieldText(1), "aMY", "typed name kept"); eq(fieldText(2), "other", "typed password kept"); eq(TB_MENU_INPUT_ISACTIVE, true, "ready to type")
+key(27); eq(M().overlay, nil, "Esc closes it"); eq(M().accounts[1].name .. M().accounts[1].pass, "Amypw2", "old one kept")
+click("Add account"); typeText("aMY"); key(13); typeText("other"); key(13); hidden("other", "typed password while asking"); click("BUTTONCONTINUE")
+eq(#M().accounts, 2, "replaced, not doubled"); eq(M().accounts[1].name .. M().accounts[1].pass, "aMYother", "replaced"); ok(quiet(), "replaced: no message")
+clickIcon("edit.tga"); for _ = 1, 3 do key(8) end typeText("Zed"); key(13); key(13); ok(shows("Zed is already saved"), "rename onto another asks"); click("BUTTONCANCEL"); ok(shows("Edit account"), "back in the edit form")
+for _ = 1, 3 do key(8) end typeText("Amy"); key(13); for _ = 1, 5 do key(8) end typeText("pw2"); key(13); eq(M().overlay, nil, "own name in other letters: not asked"); eq(#M().accounts, 2, "both there")
+eq(M().accounts[1].name .. M().accounts[1].pass, "Amypw2", "renamed back")
+
+-- edit, remove
 clickIcon("edit.tga"); ok(shows("Edit account"), "edit form"); ok(shows("Amy"), "name filled in"); ok(shows("***") and not shows("pw2"), "saved password as stars")
-click("Show"); ok(shows("pw2"), "Show reveals the saved one"); key(13); eq(M().accounts[1].pass, "pw2", "unchanged password kept"); ok(shows("Saved Amy"), "saved message")
+click("Show"); ok(shows("pw2"), "Show reveals the saved one"); key(13); eq(M().accounts[1].pass, "pw2", "unchanged password kept")
 clickIcon("edit.tga"); key(13); typeText("x"); key(13); eq(M().accounts[1].pass, "pw2x", "edited from the saved one")
 clickIcon("edit.tga"); key(13); for _ = 1, 4 do key(8) end key(13); ok(shows("Fill in both fields"), "emptied password refused"); key(27)
 clickIcon("trash.tga"); ok(shows("Remove Amy from the list?"), "asks first"); click("BUTTONCANCEL"); eq(#M().accounts, 2, "kept on cancel")
-clickIcon("trash.tga"); click("BUTTONCONTINUE"); eq(#M().accounts, 1, "removed"); ok(not dat():find("Amy"), "gone from the file")
+clickIcon("trash.tga"); click("BUTTONCONTINUE"); eq(#M().accounts, 1, "removed"); ok(not dat():find("Amy"), "gone from the file"); ok(quiet(), "removed: no message")
+
+-- questions: Enter and Esc answer them, and the game never sees either key
+local function taken(k) if not TB_MENU_INPUT_ISACTIVE then return false end; UIElement.handleKeyDown(k); return TB_MENU_INPUT_ISACTIVE and UIElement.handleKeyUp(k) == 1 end
+local function strays() local n = 0 for _, e in ipairs(UIKeyboardHandler) do if e.destroyed then n = n + 1 end end return n end
+click("Add account"); typeText("Gone"); key(13); typeText("g"); key(13); eq(#M().accounts, 2, "one to remove")
+clickIcon("trash.tga"); ok(shows("Remove Gone from the list?"), "asks"); ok(taken(27), "Esc taken"); eq(M().overlay, nil, "Esc cancels"); eq(#M().accounts, 2, "Esc: kept"); eq(TB_MENU_INPUT_ISACTIVE, false, "Esc: keys free"); eq(strays(), 0, "Esc: no dead field")
+clickIcon("trash.tga"); frame(); UIElement.handleMouseDn(1, 5, 5); UIElement.handleMouseUp(1, 5, 5); frame(); ok(taken(13), "Enter taken, also after a click beside the question"); eq(M().overlay, nil, "Enter closes it"); eq(#M().accounts, 1, "Enter: removed"); eq(TB_MENU_INPUT_ISACTIVE, false, "Enter: keys free"); eq(strays(), 0, "Enter: no dead field")
+click("Add account"); typeText("zed"); key(13); typeText("new"); key(13); ok(shows("Zed is already saved"), "the form's Enter only opens the question"); eq(M().accounts[1].pass, "Pa^ss%1!", "not replaced by the same Enter")
+key(27); eq(fieldText(1), "zed", "Esc: back in the form"); eq(TB_MENU_INPUT_ISACTIVE, true, "and typing"); key(27); eq(M().overlay, nil, "Esc again closes the form"); eq(TB_MENU_INPUT_ISACTIVE, false, "keys free")
 
 -- reload: one window, accounts read back; unreadable lines survive a save
 f = io.open(DAT, "a"); f:write("broken line here\n"); f:close()
 run()
 eq(#UIElementManager, before + 1, "one window after a reload"); eq(M().accounts[1].pass, "Pa^ss%1!", "read back")
-ok(shows("Couldn't read 1 saved"), "unreadable line reported")
+ok(said("Couldn't read 1 saved"), "unreadable line reported")
+-- the scroll bar comes with the ninth account
+local function right() frame(); local e, l = findIcon("trash.tga"), findIcon("locked.tga"); return e.pos.x + e.size.w - l.pos.x - l.size.w end
+local listed = M().accounts
+for i = 1, 7 do listed[#listed + 1] = { name = "Fill" .. i, pass = "p" } end
+HOOKS.login.account_manager(true); ok(find("Zed") and find("Fill7") and find("Fill7").displayed, "8 rows fit"); eq(#UIScrollbarHandler, 0, "no scroll bar for 8"); eq(math.abs(right()) < 5, true, "row buttons under the lock")
+listed[#listed + 1] = { name = "Fill8", pass = "p" }
+HOOKS.login.account_manager(true); eq(#UIScrollbarHandler, 1, "scroll bar for 9"); ok(right() < -10, "room for it")
+for _ = 1, 8 do table.remove(listed) end
 for i = 1, 30 do table.insert(M().accounts, { name = ("User%02d"):format(i), pass = "p" .. i }) end
 click("Add account"); typeText("Last"); key(13); typeText("q"); key(13)
 ok(dat():find("broken line here", 1, true), "unreadable line kept"); eq(#M().accounts, 32, "all kept")
@@ -217,7 +283,7 @@ local function rowsInside(what)
     for _, e in ipairs(UIVisualManager[HUB]) do
         if type(e.str) == "string" and (e.str:find("^User%d") or e.str == "Last" or e.str == "Zed") and e.displayed then
             n = n + 1
-            local top = find("Click an account to log in").pos.y + 36
+            local top = find("Account Manager").pos.y + 66
             local bottom = find("Add account").pos.y
             if e.pos.y < top - 1 or e.pos.y + e.size.h > bottom then bad = bad + 1 end
         end
@@ -232,12 +298,14 @@ f1(); HOOKS.login.account_manager(true); ok(not shows("User03") and not shows("A
 
 -- master password: set
 local function save3(...) for i, text in ipairs({ ... }) do typeText(text); key(13) end end
-click("Master password"); ok(shows("Set a master password"), "master form"); ok(shows("If you forget it"), "warns")
-save3("long words", "other"); wait(); ok(shows("aren't the same"), "different repeat refused"); ok(not M().vault, "not set")
+clickIcon("locked.tga"); ok(shows("Set a master password"), "master form"); ok(shows("If you forget it"), "warns")
+save3("long words", "other"); wait(); ok(shows("aren't the same"), "different repeat refused"); ok(not shows("long words") and not shows("other"), "both as stars")
+click("Show", 2); ok(shows("other") and not shows("long words"), "the repeat's own Show"); click("Show"); ok(shows("long words") and shows("other"), "and the first one's"); click("Hide", 2); ok(shows("long words") and not shows("other"), "hidden again on its own"); eq(TB_MENU_INPUT_ISACTIVE, true, "still typing"); ok(not M().vault, "not set")
 key(27); eq(M().overlay, nil, "Esc closes the master form")
-click("Master password"); key(13); key(13); wait(); ok(shows("Fill in both fields"), "empty master refused"); key(27)
-click("Master password"); typeText("long words"); ok(not shows("long words"), "master drawn as stars"); key(13); typeText("long words"); key(13)
-ok(shows("Saving..."), "says it's busy"); key(13); wait(); ok(shows("Master password set"), "set"); eq(M().overlay, nil, "master form closed")
+clickIcon("locked.tga"); key(13); key(13); wait(); ok(shows("Fill in both fields"), "empty master refused"); key(27)
+clickIcon("locked.tga"); typeText("long words"); ok(not shows("long words"), "master drawn as stars"); key(13); typeText("long words"); key(13)
+ok(shows("Saving..."), "says it's busy"); key(13); wait(); ok(said("Master password set"), "set"); eq(M().overlay, nil, "master form closed")
+ok(lockTip("Change the master password"), "tooltip while on"); eq(lockAlpha(), 1, "lock bright while on")
 local sealed = dat()
 ok(sealed:find("\nlocked %d+ %x+ %x+ %x+ %x+\n"), "encrypted line"); ok(not sealed:find("Zed") and not sealed:find("User03"), "names encrypted too"); ok(sealed:find("broken line here", 1, true), "unreadable line kept beside it")
 hidden("long words", "master password"); hidden("Pa^ss%1!", "account behind the master password"); hidden(M().vault.key, "key")
@@ -246,52 +314,82 @@ eq(dat():match("locked %d+ (%x+)"), sealed:match("locked %d+ (%x+)"), "same salt
 
 -- reload: locked
 local count = #M().accounts
-run(); eq(#M().accounts, 0, "nothing loaded while locked"); ok(shows("Unlock the list"), "asks at once"); eq(TB_MENU_INPUT_ISACTIVE, true, "ready to type")
+run(); eq(#M().accounts, 0, "nothing loaded while locked"); ok(shows("The list is locked") and shows("Logged in as"), "locked list, login state above it"); eq(M().overlay, nil, "no popup"); eq(TB_MENU_INPUT_ISACTIVE, true, "ready to type")
+local function wipe() for _ = 1, 20 do key(8) end end
+local function mouse(e) frame(); local x, y = e.pos.x + e.size.w / 2, e.pos.y + e.size.h / 2; UIElement.handleMouseHover(x, y); UIElement.handleMouseDn(1, x, y); UIElement.handleMouseUp(1, x, y); frame() end
+local function field() for _, e in ipairs(UIVisualManager[HUB]) do if e.textfieldstr then return e end end end
+local function deadFields() local n = 0 for _, e in ipairs(UIKeyboardHandler) do if e.destroyed then n = n + 1 end end return n end
+-- the real key: a focused field takes it, else it goes to every script
+local function pressF1() if TB_MENU_INPUT_ISACTIVE then UIElement.handleKeyDown(282) end; if not (TB_MENU_INPUT_ISACTIVE and UIElement.handleKeyUp(282) == 1) then f1() end end
 local file = dat()
-key(13); wait(); ok(shows("Type your master password"), "empty"); typeText("wrong"); key(13); ok(shows("Unlocking..."), "busy text"); wait()
-ok(shows("Wrong password"), "wrong password"); ok(M().locked, "still locked")
-key(27); eq(M().overlay, nil, "Esc"); ok(shows("The list is locked"), "locked list"); ok(not find("Zed") and not findIcon("edit.tga"), "no rows")
-ok(not shows("Add account") and not shows("Master password"), "buttons hidden while locked"); eq(dat(), file, "file untouched while locked")
-f1(); f1(); ok(shows("The list is locked") and not shows("Add account"), "F1: buttons stay hidden while locked")
-click("Unlock"); typeText("long words"); key(13); key(27); wait(); ok(M().locked, "Esc while it works: stays locked"); eq(M().overlay, nil, "closed")
-click("Unlock"); typeText(" long words "); key(13); wait(); eq(M().locked, nil, "unlocked"); eq(#M().accounts, count, "all accounts back")
-local zed for _, a in ipairs(M().accounts) do if a.name == "Zed" then zed = a end end; eq(zed and zed.pass, "Pa^ss%1!", "password back"); ok(not shows("The list is locked"), "list shown"); ok(shows("Add account") and shows("Master password"), "buttons back")
+key(13); wait(); ok(shows("The list is locked") and M().locked, "Enter on an empty field does nothing"); eq(TB_MENU_INPUT_ISACTIVE, true, "still typing")
+typeText("wrong"); ok(not shows("wrong") and shows("*****"), "drawn as stars"); click("Show"); ok(shows("wrong"), "Show"); click("Hide"); ok(not shows("wrong"), "Hide"); eq(TB_MENU_INPUT_ISACTIVE, true, "still typing after Show")
+key(13); ok(shows("Unlocking...") and not shows("The list is locked"), "busy text, in the same place"); wait()
+ok(shows("Wrong password"), "wrong password"); ok(M().locked, "still locked"); eq(TB_MENU_INPUT_ISACTIVE, true, "typing goes on"); eq(fieldText(1), "wrong", "text kept to check it")
+ok(not find("Zed") and not findIcon("edit.tga"), "no rows"); ok(not shows("Add account") and not findIcon("locked.tga", 2), "buttons hidden while locked"); eq(dat(), file, "file untouched while locked")
+
+-- the field gives the keyboard back
+key(27); frame(); eq(TB_MENU_INPUT_ISACTIVE, false, "Esc: keys go to the game"); ok(shows("Wrong password"), "Esc: field still there")
+mouse(field()); eq(TB_MENU_INPUT_ISACTIVE, true, "a click on the field takes them"); typeText("!"); eq(fieldText(1), "wrong!", "and typing goes on")
+UIElement.handleMouseDn(1, 5, 5); UIElement.handleMouseUp(1, 5, 5); frame(); eq(TB_MENU_INPUT_ISACTIVE, false, "a click elsewhere gives them back")
+mouse(field()); pressF1(); frame(); ok(not shows("Wrong password") and not shows("Account Manager"), "F1 hides while typing"); eq(TB_MENU_INPUT_ISACTIVE, false, "F1: keys go to the game")
+pressF1(); ok(shows("Wrong password") and not shows("Add account"), "F1 shows it, buttons stay hidden"); eq(TB_MENU_INPUT_ISACTIVE, false, "and doesn't take the keys"); eq(field().keyboard and true or false, false, "nor looks like it")
+mouse(field()); eq(TB_MENU_INPUT_ISACTIVE, true, "typing works after F1"); eq(fieldText(1), "wrong!", "text kept")
+HOOKS.login.account_manager(true); eq(fieldText(1), "wrong!", "a login elsewhere keeps the typed text"); eq(TB_MENU_INPUT_ISACTIVE, true, "and the cursor")
+run(); ok(shows("The list is locked"), "reload while typing"); eq(fieldText(1), "", "empty again"); eq(deadFields(), 0, "no dead field left by a reload"); ACCOUNT_MANAGER.quit(); eq(TB_MENU_INPUT_ISACTIVE, false, "quit while typing: keys go to the game"); eq(deadFields(), 0, "no dead field")
+run(); key(27); ACCOUNT_MANAGER.quit(); eq(deadFields(), 0, "quit without typing: no dead field"); eq(TB_MENU_INPUT_ISACTIVE, false, "keys free"); run()
+
+typeText("long words"); key(27); click("Unlock"); ok(shows("Unlocking..."), "the button too"); pressF1(); wait(); eq(M().locked, nil, "hidden while it works: unlocked"); ok(not shows("Add account") and not shows("User03"), "and stays hidden"); pressF1(); ok(shows("Add account"), "shown again"); eq(deadFields(), 0, "no dead field after unlocking")
+chat = {}; run(); typeText(" long words "); key(13); wait(); eq(M().locked, nil, "unlocked"); eq(#M().accounts, count, "all accounts back"); eq(M().overlay, nil, "no popup")
+eq(TB_MENU_INPUT_ISACTIVE, false, "unlocked: keys go to the game"); eq(deadFields(), 0, "no dead field after Enter")
+local zed for _, a in ipairs(M().accounts) do if a.name == "Zed" then zed = a end end; eq(zed and zed.pass, "Pa^ss%1!", "password back"); ok(not shows("The list is locked"), "list shown"); ok(shows("Add account") and findIcon("locked.tga"), "buttons back")
 hidden("Pa^ss%1!", "unlocked"); hidden("long words", "unlocked master")
 clickIcon("edit.tga"); ok(shows("Edit account"), "unlocked: edit opens at once"); eq(fieldText(1), "Last", "name filled in"); eq(fieldText(2), "q", "saved password filled in")
 key(27); eq(M().overlay, nil, "edit form closes")
 gameType, me.spectator, sent = 1, true, {}; click("Last"); if M().overlay then click("BUTTONCONTINUE") end; wait(); eq(commands(), "login Last q, rememberme", "login after unlocking"); gameType = 0
 
 -- change it, a file that can't be written, turn it off
-click("Master password"); ok(shows("Change the master password"), "change form"); eq(fieldText(3), nil, "no current password asked"); key(27)
-click("Master password"); save3("", ""); local open = Files.Open; Files.Open = function() return {} end; wait(); Files.Open = open
-ok(shows("Couldn't write"), "write error shown"); ok(M().vault, "master password kept when the file can't be written")
-click("Master password"); save3("second one", "second one"); wait(); ok(shows("Master password set"), "changed")
-run(); typeText("long words"); key(13); wait(); ok(shows("Wrong password"), "old one no longer works"); key(27); click("Unlock"); typeText("second one"); key(13); wait(); eq(#M().accounts, count, "new one works")
-click("Master password"); save3("", ""); wait(); ok(shows("turned off"), "turned off"); ok(not dat():find("\nlocked ") and dat():find("Zed ", 1, true), "plain list again")
+clickIcon("locked.tga"); ok(shows("Change the master password"), "change form"); eq(fieldText(3), nil, "no current password asked"); key(27)
+clickIcon("locked.tga"); save3("", ""); chat = {}; local open = Files.Open; Files.Open = function() return {} end; wait(); Files.Open = open
+ok(said("Couldn't write"), "write error, and nothing about turning it off"); eq(lockAlpha(), 1, "lock still bright"); ok(M().vault, "master password kept when the file can't be written")
+clickIcon("locked.tga"); save3("second one", "second one"); wait(); ok(said("Master password set"), "changed"); chat = {}
+run(); typeText("long words"); key(13); wait(); ok(shows("Wrong password"), "old one no longer works"); wipe(); typeText("second one"); key(13); wait(); eq(#M().accounts, count, "new one works"); ok(said("Couldn't read 1 saved"), "reported on every load")
+clickIcon("locked.tga"); save3("", ""); wait(); ok(said("Master password turned off"), "turned off"); ok(lockAlpha() < 0.5, "lock dimmed again"); ok(not dat():find("\nlocked ") and dat():find("Zed ", 1, true), "plain list again")
 run(); eq(M().overlay, nil, "no question without a master password"); eq(#M().accounts, count, "all there")
 
 -- damaged file, forgotten password
-click("Master password"); save3("abc", "abc"); wait(); local good = dat()
+clickIcon("locked.tga"); save3("abc", "abc"); wait(); local good = dat()
 local bad = good:gsub("(locked %d+ %x+ %x+ )(%x)", function(a, c) return a .. (c == "0" and "1" or "0") end); ok(bad ~= good, "damaged")
 f = io.open(DAT, "w"); f:write(bad); f:close()
-run(); typeText("abc"); key(13); wait(); ok(shows("Wrong password"), "changed file refused"); key(27)
-click("Unlock"); click("Forgot it"); ok(shows("Delete the locked list"), "asks before deleting"); click("BUTTONCANCEL"); eq(dat(), bad, "kept on cancel")
-click("Unlock"); click("Forgot it"); click("BUTTONCONTINUE"); ok(shows("No accounts yet"), "new list"); ok(not dat():find("\nlocked "), "locked list gone"); eq(M().locked, nil, "not locked")
+run(); typeText("abc"); key(13); wait(); ok(shows("Wrong password"), "changed file refused")
+do -- layout: one column, all centered
+    frame(); local title, lock, line, entry, button, link = find("Account Manager"), findIcon("locked.tga"), find("Wrong password"), field(), find("Unlock"), find("Forgot it?")
+    local middle = title.pos.x + title.size.w / 2
+    for i, e in ipairs({ lock, line, button, link }) do ok(math.abs(e.pos.x + e.size.w / 2 - middle) < 1, "centered: " .. i) end
+    local stack = { lock, line, entry, button, link, find("F1 shows/hides window") }
+    for i = 2, #stack do ok(stack[i].pos.y >= stack[i - 1].pos.y + stack[i - 1].size.h, "below the one before: " .. i) end
+    -- the panel: the window's red darkened by 0.15
+    for _, text in ipairs({ "Unlock", "Show" }) do ok(find(text).bgColor[1] - TB_MENU_DEFAULT_BG_COLOR[1] * 0.85 > 0.08, text .. " stands out on the panel") end
+    eq(link.uiColor[4], 0.75, "link dimmed"); UIElement.handleMouseHover(middle, link.pos.y + 9); frame(); eq(link.uiColor[4], 1, "brighter under the mouse"); UIElement.handleMouseHover(1, 1); frame(); eq(link.uiColor[4], 0.75, "dimmed again")
+end
+click("Forgot it?"); ok(shows("Delete the locked list"), "asks before deleting"); click("BUTTONCANCEL"); eq(dat(), bad, "kept on cancel"); eq(TB_MENU_INPUT_ISACTIVE, true, "back in the field"); eq(fieldText(1), "abc", "text kept")
+click("Forgot it?"); key(27); eq(dat(), bad, "Esc keeps it"); eq(TB_MENU_INPUT_ISACTIVE, true, "Esc: back in the field"); eq(fieldText(1), "abc", "Esc: text kept")
+click("Unlock"); click("Forgot it?"); eq(M().overlay, nil, "not while it unlocks"); wait()
+click("Forgot it?"); click("BUTTONCONTINUE"); ok(shows("No accounts yet"), "new list"); ok(not dat():find("\nlocked "), "locked list gone"); eq(M().locked, nil, "not locked"); eq(TB_MENU_INPUT_ISACTIVE, false, "keys free"); eq(deadFields(), 0, "no dead field")
 click("Add account"); typeText("Fresh"); key(13); typeText("f"); key(13); eq(#M().accounts, 1, "works again")
 
 -- a graphics reload loads every icon again; killed ones are left out
 LOADED = {}; call_hook("resolution_changed"); frame()
 local again = 0 for _, l in ipairs(LOADED) do if l[2] then again = again + 1 end end
 local live = 0 for e in pairs(IMAGES) do if not e.destroyed and IMAGES[e] and e.parent then live = live + 1 end end
-eq(again, #LOADED, "reloaded without unloading"); eq(again, 3 * #M().accounts, "the rows' icons"); ok(again <= live, "only live icons")
+eq(again, #LOADED, "reloaded without unloading"); eq(again, 3 * #M().accounts + 1, "the rows' icons and the lock"); ok(again <= live, "only live icons")
 
--- the folder: found one level down when not under its own name, its icons from there
+-- the folder: found one level down when not under its own name
 local exists, folders = Files.Exists, get_folders
 get_folders = function(dir) if dir == "data/script" then return { ".git", "a", "zips" } elseif dir == "data/script/zips" then return { "x", "am" } end return {} end
 Files.Exists = function(path) return path == "zips/am/account_manager.lua" end
 run(); click("Add account"); typeText("Moved"); key(13); typeText("m"); key(13)
 local fh = io.open("zips/am/accounts.dat", "rb"); ok(fh and fh:read("*a"):find("Moved "), "saved in the found folder"); if fh then fh:close() end
-local e = findIcon("login.tga"); eq(e and IMAGES[e], "zips/am/textures/login.tga", "icon from the found folder")
 Files.Exists, get_folders = exists, folders
 run(); eq(#M().accounts, 1, "own folder first"); ok(not dat():find("Moved"), "own list untouched")
 

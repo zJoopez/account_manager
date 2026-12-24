@@ -30,9 +30,11 @@ local FOLDER = findFolder()
 local DATA_FILE = FOLDER .. "accounts.dat"
 local GAME_ICONS = "../textures/menu/general/buttons/"
 local ICONS = {
-    login = FOLDER .. "textures/login.tga",
+    login = GAME_ICONS .. "arrowright.tga",
     edit = GAME_ICONS .. "edit.tga",
     remove = GAME_ICONS .. "trash.tga",
+    current = GAME_ICONS .. "checkmark.tga",
+    lock = GAME_ICONS .. "locked.tga",
 }
 local HEADER = "# Account Manager's saved logins. Do not share this file: the passwords in it can be read."
 local LOCKED_HEADER = "# Account Manager's saved logins, encrypted with a master password."
@@ -359,10 +361,24 @@ end
 
 local FONT = FONTS.LMEDIUM
 local TEXT, SMALL_TEXT = 0.7, 0.6
-local WINDOW_W, WINDOW_H = 360, 479
-local PAD, ROW_H, BUTTON_H = 10, 34, 36
+local WINDOW_W, WINDOW_H = 360, 484 -- 8 rows
+local PAD, ROW_H, BUTTON_H, STATUS_H = 10, 34, 36, 36
+local ICON_BUTTON = ROW_H - 8
 local TOP, FOOT_GAP, FOOT_H, BOTTOM = 15, 10, 15, 6 -- title and footer as in Replay Focus
 local SCROLLBAR_W = 18
+
+---@class ButtonStyle
+---@field bg number[]
+---@field hover number[]
+---@field pressed number[]
+local BUTTON = {
+    bg = TB_MENU_DEFAULT_DARKER_COLOR, hover = TB_MENU_DEFAULT_LIGHTER_COLOR, pressed = TB_MENU_DEFAULT_DARKEST_COLOR
+}
+-- on the darkened panel, where BUTTON's red is lost: MGE's button colors
+local PANEL_BUTTON = { bg = TB_MENU_DEFAULT_BG_COLOR, hover = {}, pressed = TB_MENU_DEFAULT_DARKEST_COLOR }
+for i, value in ipairs(TB_MENU_DEFAULT_BG_COLOR) do
+    PANEL_BUTTON.hover[i] = value + (TB_MENU_DEFAULT_LIGHTER_COLOR[i] - value) * 0.4
+end
 
 -- A graphics reload makes loaded textures' ids point at nothing, so icons load again then. Weak keys: killed
 -- elements drop out
@@ -372,10 +388,13 @@ local icons = setmetatable({}, { __mode = "k" })
 ---@param parent UIElement
 ---@param x number
 ---@param y number
----@param size number
+---@param w number
+---@param h number
 ---@param image string
-local function addIcon(parent, x, y, size, image)
-    local element = parent:addChild({ pos = { x, y }, size = { size, size } })
+---@param alpha number?
+local function addIcon(parent, x, y, w, h, image, alpha)
+    local element = parent:addChild({ pos = { x, y }, size = { w, h } })
+    element.imageColor = { 1, 1, 1, alpha or 1 }
     element:updateImage(image)
     icons[element] = image
 end
@@ -388,15 +407,17 @@ end
 ---@param label string? none: the icon
 ---@param onClick function
 ---@param icon string?
+---@param style ButtonStyle? default BUTTON
 ---@return UIElement
-local function addButton(parent, x, y, w, h, label, onClick, icon)
+local function addButton(parent, x, y, w, h, label, onClick, icon, style)
+    style = style or BUTTON
     local button = parent:addChild({
         pos = { x, y },
         size = { w, h },
         interactive = true,
-        bgColor = TB_MENU_DEFAULT_DARKER_COLOR,
-        hoverColor = TB_MENU_DEFAULT_LIGHTER_COLOR,
-        pressedColor = TB_MENU_DEFAULT_DARKEST_COLOR,
+        bgColor = style.bg,
+        hoverColor = style.hover,
+        pressedColor = style.pressed,
         shapeType = ROUNDED,
         rounded = 4,
     })
@@ -404,7 +425,7 @@ local function addButton(parent, x, y, w, h, label, onClick, icon)
         button:addAdaptedText(false, label, nil, nil, FONT, CENTERMID, SMALL_TEXT)
     elseif icon then
         local size = math.min(w, h) - 8
-        addIcon(button, (w - size) / 2, (h - size) / 2, size, icon)
+        addIcon(button, (w - size) / 2, (h - size) / 2, size, size, icon)
     end
     button:addMouseUpHandler(onClick)
     return button
@@ -431,22 +452,39 @@ local body = area:addChild({ interactive = true })
 local bodyW, bodyH = body.size.w, body.size.h
 local title = body:addChild({ pos = { PAD, TOP }, size = { bodyW - PAD * 2, 30 } })
 title:addAdaptedText(true, "Account Manager", nil, nil, FONTS.MEDIUM, CENTER, 0.9)
-addText(body, PAD, TOP + 30, bodyW - PAD * 2, 36, "Click an account to log in", CENTERMID, TEXT)
 for i, text in ipairs({ "F1 shows/hides window", "script by joopez" }) do
     local line = body:addChild({ pos = { PAD, bodyH - BOTTOM - FOOT_H * (3 - i) }, size = { bodyW - PAD * 2, FOOT_H } })
     line:addAdaptedText(true, text, nil, nil, FONTS.SMALL, CENTER, 0.8)
 end
 
-local listY = TOP + 30 + 36
+local statusY = TOP + 30
+local listY = statusY + STATUS_H
 local buttonsY = bodyH - BOTTOM - FOOT_H * 2 - FOOT_GAP - BUTTON_H
-local listH = math.floor((buttonsY - PAD - 28 - listY) / ROW_H) * ROW_H
+local listH = math.floor((buttonsY - PAD - listY) / ROW_H) * ROW_H
 local listHolder = body:addChild({ pos = { PAD, listY }, size = { bodyW - PAD * 2, listH } })
-local statusLine = body:addChild({ pos = { PAD, listY + listH + 4 }, size = { bodyW - PAD * 2, 24 } })
+local lockX = bodyW - PAD - 4 - ICON_BUTTON -- above the rows' last button
+local lockHolder = body:addChild({
+    pos = { lockX, statusY + (STATUS_H - ICON_BUTTON) / 2 }, size = { ICON_BUTTON, ICON_BUTTON }
+})
+local statusX = bodyW - lockX + 6 -- as much room left of the text as the lock takes on the right
+local statusLine = body:addChild({ pos = { statusX, statusY }, size = { bodyW - statusX * 2, STATUS_H } })
 local footer = body:addChild({ pos = { 0, buttonsY }, size = { bodyW, BUTTON_H } }) -- hidden while locked
+
+---Results go to chat, the window's top line only shows who's logged in. No account names: chat can be logged
+---@param text string
+---@param color integer
+local function say(text, color)
+    echo(("^%02d[AccountManager] ^%02d%s"):format(COLORS.BLOSSOM, color, text))
+end
 
 ---@param text string
 local function setStatus(text)
-    statusLine:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, SMALL_TEXT)
+    statusLine:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, TEXT)
+end
+
+local function showLoggedIn()
+    if Manager.current ~= "" then return setStatus("Logged in as " .. Manager.current) end
+    setStatus(#Manager.accounts > 0 and "Click an account to log in" or "Not logged in")
 end
 
 ---toriui keeps killed text fields that had lost focus in its keyboard list, and the game's keys stay blocked
@@ -475,20 +513,45 @@ local function openOverlay(spawn)
     return overlay
 end
 
----@param question string
----@param onYes function
-local function askFirst(question, onYes)
-    openOverlay(function()
-        return TBMenu:showConfirmationWindow(question, onYes, nil, nil, nil, TB_MENU_HUB_GLOBALID)
-    end)
-end
-
 ---@param field UIElement
 local function focusField(field)
     for _, element in ipairs(UIKeyboardHandler) do element.keyboard = element.permanentListener end
     field.btnDown()
     field.keyboard = true
     disable_camera_movement()
+end
+
+---The game's confirm popup. Enter and Esc answer it too
+---@param question string
+---@param onYes function
+---@param onNo function?
+local function askFirst(question, onYes, onNo)
+    local overlay = openOverlay(function()
+        return TBMenu:showConfirmationWindow(question, onYes, onNo, nil, nil, TB_MENU_HUB_GLOBALID)
+    end)
+    if not overlay then return end
+    local function answer(action)
+        overlay:kill()
+        if action then action() end
+    end
+    -- the game opens chat on any Enter a focused text field doesn't take, so a hidden one takes it
+    local field = overlay:addChild({ size = { 1, 1 }, textfield = true, textfieldsingleline = true })
+    field:addCustomDisplay(function() field.keyboard = true end) -- any click takes the focus off it
+    field:addEnterAction(function() answer(onYes) end)
+    field:addKeyboardHandlers(nil, function(key)
+        if key == 27 then answer(onNo) end
+    end)
+    focusField(field)
+    field:enableMenuKeyboard()
+end
+
+---Gives the keys back to the game
+---@param field UIElement
+local function dropFocus(field)
+    if not field.keyboard and not field.menuKeyboardId then return end
+    field.keyboard = false
+    field:disableMenuKeyboard()
+    enable_camera_movement()
 end
 
 ---Draws a text field's text as stars while isHidden() holds
@@ -506,30 +569,58 @@ local function maskField(field, isHidden)
     end)
 end
 
+local FIELD_H, SHOW_W = 32, 60
+
+---@param parent UIElement
+---@param x number
+---@param y number
+---@param w number
+---@param text string?
+---@param hint string shown while it's empty
+---@param isSecret boolean? drawn as stars, with a Show button in the width
+---@param style ButtonStyle? the Show button's
+---@return UIElement
+local function addField(parent, x, y, w, text, hint, isSecret, style)
+    local rect = { x = x, y = y, w = isSecret and w - SHOW_W - 6 or w, h = FIELD_H }
+    local field = TBMenu:spawnTextField2(parent, rect, text or "", hint, {
+        fontId = FONT, textScale = SMALL_TEXT, textAlign = LEFTMID, darkerMode = true, autoCompletion = false,
+    })
+    if not isSecret then return field end
+    local shown, toggle = false, nil
+    maskField(field, function() return not shown end)
+    toggle = addButton(parent, x + w - SHOW_W, y, SHOW_W, FIELD_H, "Show", function()
+        shown = not shown
+        toggle:addAdaptedText(false, shown and "Hide" or "Show", nil, nil, FONT, CENTERMID, SMALL_TEXT)
+        focusField(field)
+    end, nil, style)
+    return field
+end
+
+---@param field UIElement
+---@return string text pasted text often brings a space or a line end along
+local function fieldValue(field)
+    return field.textfieldstr[1]:match("^%s*(.-)%s*$")
+end
+
 local refreshList
 
 ---Saves the list and shows it again
----@param message string shown when that worked
 ---@return boolean
-local function applyChange(message)
+local function applyChange()
     sortAccounts()
     local saved = saveAccounts()
-    setStatus(saved and message or "Couldn't write accounts.dat, not saved")
+    if not saved then say("Couldn't write accounts.dat, not saved", COLORS.RED) end
     refreshList()
     return saved
 end
 
----Runs fn on the third frame, after what show puts on screen has been drawn: the game stands still during fn
+---Runs fn on the third frame, after new text has been drawn: the game stands still during fn
 ---@param fn function
----@param show function?
 ---@param waitWhile (fun(): boolean?)? holds the count back while it returns true
-local function afterDraw(fn, show, waitWhile)
+local function afterDraw(fn, waitWhile)
     local frames = 0
     add_hook("draw2d", NAME, function()
-        if frames == 0 then
-            if waitWhile and waitWhile() then return end
-            if show then show() end
-        end
+        if frames == 0 and waitWhile and waitWhile() then return end
         frames = frames + 1
         if frames < 3 then return end
         remove_hook("draw2d", NAME)
@@ -540,7 +631,6 @@ end
 ---@class FormField
 ---@field label string
 ---@field text string?
----@field hint string? shown while it's empty, else the label
 ---@field secret boolean? drawn as stars
 
 ---@class FormOptions
@@ -549,15 +639,13 @@ end
 ---@field note string? shown until there's a problem
 ---@field confirm string the main button
 ---@field busy string? shown while onConfirm makes the game stand still
----@field onConfirm fun(values: string[]): string? returns the problem, nil: done, the form closes
----@field other string? a third button, closes the form
----@field onOther function?
+---@field onConfirm fun(values: string[]): string?, function? the problem, nil: the form closes, then the function runs
 
 ---@param options FormOptions
 local function openForm(options)
     local overlay = openOverlay(function() return TBMenu:spawnWindowOverlay(TB_MENU_HUB_GLOBALID) end)
     if not overlay then return end
-    local w, h, labelW, showW = 420, 126 + #options.fields * 40, 110, 60
+    local w, h, labelW = 420, 126 + #options.fields * 40, 110
     local box = overlay:addChild({
         pos = { (WIN_W - w) / 2, (WIN_H - h) / 2 },
         size = { w, h },
@@ -568,28 +656,11 @@ local function openForm(options)
     })
     addText(box, PAD, 0, w - PAD * 2, 40, options.title, CENTERMID, TEXT)
 
-    local fields, shown, hasShow = {}, false, false
+    local fields = {}
     for i, spec in ipairs(options.fields) do
-        local y, fieldW = 4 + i * 40, w - PAD * 2 - labelW
-        addText(box, PAD, y, labelW, 32, spec.label, LEFTMID, SMALL_TEXT)
-        if spec.secret then fieldW = fieldW - showW - 6 end
-        local field = TBMenu:spawnTextField2(box, { x = PAD + labelW, y = y, w = fieldW, h = 32 }, spec.text or "",
-            spec.hint or spec.label, {
-                fontId = FONT, textScale = SMALL_TEXT, textAlign = LEFTMID, darkerMode = true, autoCompletion = false,
-            })
-        fields[i] = field
-        if spec.secret then
-            maskField(field, function() return not shown end)
-            if not hasShow then
-                hasShow = true
-                local toggle
-                toggle = addButton(box, w - PAD - showW, y, showW, 32, "Show", function()
-                    shown = not shown
-                    toggle:addAdaptedText(false, shown and "Hide" or "Show", nil, nil, FONT, CENTERMID, SMALL_TEXT)
-                    focusField(field)
-                end)
-            end
-        end
+        local y = 4 + i * 40
+        addText(box, PAD, y, labelW, FIELD_H, spec.label, LEFTMID, SMALL_TEXT)
+        fields[i] = addField(box, PAD + labelW, y, w - PAD * 2 - labelW, spec.text, spec.label, spec.secret)
     end
     local noteLine = box:addChild({ pos = { PAD, 42 + #fields * 40 }, size = { w - PAD * 2, 26 } })
     local function setNote(text) noteLine:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, SMALL_TEXT) end
@@ -609,14 +680,15 @@ local function openForm(options)
     local function confirm()
         if busy then return end
         local values = {}
-        for i, field in ipairs(fields) do
-            -- pasted text often brings a space or a line end along
-            values[i] = field.textfieldstr[1]:match("^%s*(.-)%s*$")
-        end
+        for i, field in ipairs(fields) do values[i] = fieldValue(field) end
         local function finish()
             busy = false
-            local problem = options.onConfirm(values)
-            if not problem then return close() end
+            local problem, onClosed = options.onConfirm(values)
+            if not problem then
+                close()
+                if onClosed then onClosed() end
+                return
+            end
             setNote(problem)
             refocus()
         end
@@ -629,17 +701,9 @@ local function openForm(options)
         end)
     end
 
-    local buttons = { { "Cancel", close }, { options.confirm, confirm } }
-    if options.other then
-        table.insert(buttons, 2, { options.other, function()
-            close()
-            options.onOther()
-        end })
-    end
-    local buttonW = (w - PAD * (#buttons + 1)) / #buttons
-    for i, button in ipairs(buttons) do
-        addButton(box, PAD * i + buttonW * (i - 1), h - PAD - BUTTON_H, buttonW, BUTTON_H, button[1], button[2])
-    end
+    local buttonY, buttonW = h - PAD - BUTTON_H, (w - PAD * 3) / 2
+    addButton(box, PAD, buttonY, buttonW, BUTTON_H, "Cancel", close)
+    addButton(box, PAD * 2 + buttonW, buttonY, buttonW, BUTTON_H, options.confirm, confirm)
 
     for i, field in ipairs(fields) do
         local following = fields[i + 1]
@@ -653,57 +717,41 @@ local function openForm(options)
     focusField(fields[1])
 end
 
-local function showLoggedIn()
-    setStatus(Manager.current == "" and "Not logged in" or "Logged in as " .. Manager.current)
-end
-
-local function openUnlock()
-    openForm({
-        title = "Unlock the list",
-        fields = { { label = "Password", hint = "Master password", secret = true } },
-        confirm = "Unlock",
-        busy = "Unlocking...",
-        onConfirm = function(values)
-            if values[1] == "" then return "Type your master password" end
-            if not unlock(values[1]) then return "Wrong password" end
-            showLoggedIn()
-            refreshList()
-        end,
-        other = "Forgot it",
-        onOther = function()
-            askFirst("Delete the locked list and start a new one? The accounts in it can't be brought back.", function()
-                Manager.locked = nil
-                applyChange("Started a new list")
-            end)
-        end,
-    })
-end
-
 ---@param account SavedAccount? the one to edit, none: a new one
-local function openAccountForm(account)
-    if Manager.locked then return openUnlock() end
+---@param typed string[]? name and password to go on with
+local function openAccountForm(account, typed)
+    if Manager.locked then return end -- a save would replace the locked list
     -- the unlock is the one check, as in browsers
+    typed = typed or account and { account.name, account.pass } or {}
     openForm({
         title = account and "Edit account" or "Add account",
         fields = {
-            { label = "Username", text = account and account.name },
-            { label = "Password", text = account and account.pass, secret = true },
+            { label = "Username", text = typed[1] },
+            { label = "Password", text = typed[2], secret = true },
         },
         confirm = "Save",
         onConfirm = function(values)
             local name, pass = values[1], values[2]
             if name == "" or pass == "" then return "Fill in both fields" end
             if (name .. pass):find("%s") then return "The game's login command can't take spaces" end
-            removeAccount(account)
-            removeAccount(findAccount(name))
-            table.insert(Manager.accounts, { name = name, pass = pass })
-            applyChange("Saved " .. name)
+            local taken = findAccount(name)
+            local function save()
+                removeAccount(account)
+                removeAccount(taken)
+                table.insert(Manager.accounts, { name = name, pass = pass })
+                applyChange()
+            end
+            if not taken or taken == account then return save() end
+            return nil, function()
+                askFirst(taken.name .. " is already saved. Replace it?", save,
+                    function() openAccountForm(account, values) end)
+            end
         end,
     })
 end
 
 local function openMasterForm()
-    if Manager.locked then return openUnlock() end
+    if Manager.locked then return end -- a save would replace the locked list
     local vault = Manager.vault
     openForm({
         title = vault and "Change the master password" or "Set a master password",
@@ -716,8 +764,11 @@ local function openMasterForm()
             if new ~= repeated then return "The new passwords aren't the same" end
             if not vault and new == "" then return "Fill in both fields" end
             Manager.vault = new ~= "" and newVault(new) or nil
-            if not applyChange(new ~= "" and "Master password set" or "Master password turned off") then
+            if applyChange() then
+                say(new ~= "" and "Master password set" or "Master password turned off", COLORS.GREEN)
+            else
                 Manager.vault = vault
+                refreshList()
             end
         end,
     })
@@ -727,7 +778,7 @@ end
 local function askRemove(account)
     askFirst("Remove " .. account.name .. " from the list?", function()
         removeAccount(account)
-        applyChange("Removed " .. account.name)
+        applyChange()
     end)
 end
 
@@ -762,9 +813,9 @@ local SPECTATE_WAIT = 3 -- seconds for the server to confirm, then the login is 
 ---@param account SavedAccount
 local function switchTo(account)
     Manager.asked = account
+    setStatus("Logging in as " .. account.name .. "...")
     local waitEnd
     if mustSpectate() then
-        setStatus("Spectating first...")
         runCmd("spec", true)
         waitEnd = os.clock_real() + SPECTATE_WAIT
     end
@@ -772,9 +823,11 @@ local function switchTo(account)
     afterDraw(function()
         sendLogin(account)
         Manager.asked = nil
-        if Manager.loggedIn == nil then setStatus("The game didn't take the login, try again") end
-    end, function()
-        setStatus("Logging in as " .. account.name .. "...")
+        if Manager.loggedIn then return end
+        showLoggedIn()
+        -- not in the login hook: chat is silenced during the command
+        say(Manager.loggedIn == false and "Couldn't log in: wrong password or no connection"
+            or "The game didn't take the login, try again", COLORS.RED)
     end, function()
         return waitEnd and os.clock_real() < waitEnd and mustSpectate()
     end)
@@ -783,6 +836,9 @@ end
 ---@param account SavedAccount
 local function login(account)
     if Manager.asked or Manager.overlay then return end
+    local name = account.name:lower()
+    -- already on it. The game's own name too: after a logout in its menu, Manager.current can be out of date
+    if name == Manager.current:lower() and name == PlayerInfo.Get().username:lower() then return end
     if Manager.current == "" or findAccount(Manager.current) then return switchTo(account) end
     askFirst(Manager.current .. " isn't in the list, and the game will forget its password. Switch to " ..
         account.name .. " anyway?", function() switchTo(account) end)
@@ -792,19 +848,92 @@ end
 local function matchWindow()
     if not window.displayed then
         listHolder:hide()
+        lockHolder:hide()
         footer:hide()
     elseif Manager.locked then
         footer:hide()
     end
 end
 
-local function fillList()
-    if Manager.locked then footer:hide() else footer:show() end
-    if Manager.locked then
-        addText(listHolder, 0, listH / 2 - 50, listHolder.size.w, 30, "The list is locked", CENTERMID, SMALL_TEXT)
-        addButton(listHolder, (listHolder.size.w - 140) / 2, listH / 2 - 10, 140, BUTTON_H, "Unlock", openUnlock)
-        return
+---The master password's button: bright while one is set, none while the list is locked
+local function fillLock()
+    lockHolder:kill(true)
+    if Manager.locked then return end
+    local button = addButton(lockHolder, 0, 0, ICON_BUTTON, ICON_BUTTON, nil, openMasterForm)
+    -- no smaller than the button: wide margins in the image
+    addIcon(button, 0, 0, ICON_BUTTON, ICON_BUTTON, ICONS.lock, Manager.vault and 1 or 0.4)
+    local popup = TBMenu:displayPopup(button, Manager.vault and "Change the master password" or "Set a master password")
+    if popup then popup:moveTo(-popup.size.w, ICON_BUTTON + 4) end -- negative x: from the right edge
+end
+
+---The master password's field in place of the locked list. It starts with the keyboard, a click elsewhere, Esc or
+---F1 gives that back to the game
+local function fillUnlock()
+    local panelW, panelH = listHolder.size.w, listH + PAD + BUTTON_H -- Add account's place too, hidden while locked
+    local panel = listHolder:addChild({ size = { panelW, panelH }, bgColor = { 0, 0, 0, 0.15 } })
+    local iconSize, lineH, linkH = 48, 30, 26
+    local x, w = 20, panelW - 40
+    local y = (panelH - iconSize - lineH - FIELD_H - BUTTON_H - linkH - 20) / 2
+    addIcon(panel, (panelW - iconSize) / 2, y, iconSize, iconSize, ICONS.lock)
+    y = y + iconSize
+    local line = panel:addChild({ pos = { x, y }, size = { w, lineH } })
+    local function setLine(text) line:addAdaptedText(true, text, nil, nil, FONT, CENTERMID, SMALL_TEXT) end
+    setLine("The list is locked")
+    y = y + lineH + 6
+    local field = addField(panel, x, y, w, nil, "Master password", true, PANEL_BUTTON)
+
+    local busy = false
+    local function confirm()
+        if busy then return end
+        focusField(field)
+        local password = fieldValue(field)
+        if password == "" then return end
+        busy = true
+        setLine("Unlocking...")
+        afterDraw(function()
+            busy = false
+            if unlock(password) then refreshList() else setLine("Wrong password") end
+        end)
     end
+    y = y + FIELD_H + 8
+    addButton(panel, x, y, w, BUTTON_H, "Unlock", confirm, nil, PANEL_BUTTON)
+
+    local linkW = get_string_length("Forgot it?", FONT) * SMALL_TEXT + 16
+    local link = panel:addChild({
+        pos = { (panelW - linkW) / 2, y + BUTTON_H + 6 },
+        size = { linkW, linkH },
+        interactive = true,
+        uiColor = { 1, 1, 1, 0.75 },
+    })
+    link:addAdaptedText(true, "Forgot it?", nil, nil, FONT, CENTERMID, SMALL_TEXT)
+    -- no background: the text brightens under the mouse
+    link:addCustomDisplay(true, function() link.uiColor[4] = link.hoverState == BTN_NONE and 0.75 or 1 end, true)
+    link:addMouseUpHandler(function()
+        if busy then return end
+        askFirst("Delete the locked list and start a new one? The accounts in it can't be brought back.", function()
+            Manager.locked = nil
+            applyChange()
+        end, function() focusField(field) end)
+    end)
+
+    field:addEnterAction(confirm)
+    -- F1 on the press: the release then reaches every script's own F1. Esc on the release: the game's menu opens on
+    -- it, and only a focused field stops that
+    field:addKeyboardHandlers(function(key)
+        if key == 282 then dropFocus(field) end
+    end, function(key)
+        if key == 27 then dropFocus(field) end
+    end)
+    field.killAction = function() dropFocus(field) end
+    focusField(field)
+end
+
+local function fillList()
+    if Manager.locked then
+        footer:hide()
+        return fillUnlock()
+    end
+    footer:show()
     if #Manager.accounts == 0 then
         addText(listHolder, 0, 0, listHolder.size.w, listH, "No accounts yet", CENTERMID, SMALL_TEXT)
         return
@@ -820,10 +949,10 @@ local function fillList()
             if y < -0.5 or y + ROW_H > self.size.h + 0.5 then row:hide(true) end
         end
     end
-    local holder = view:addChild({ size = { view.size.w - SCROLLBAR_W, view.size.h } })
+    local scrolls = #Manager.accounts * ROW_H > listH
+    local holder = view:addChild({ size = { view.size.w - (scrolls and SCROLLBAR_W or 0), view.size.h } })
     local topLayer = view:addChild({ size = { 1, 1 } }) -- what makeScrollBar redraws, nothing here
 
-    local buttonW = ROW_H - 8
     local rows = {}
     for i, account in ipairs(Manager.accounts) do
         local isCurrent = account.name:lower() == Manager.current:lower()
@@ -837,19 +966,22 @@ local function fillList()
         })
         row:addMouseUpHandler(function() login(account) end)
         -- on the row, not a button: the whole row logs in
-        local iconSize = ROW_H - 14
-        addIcon(row, 8, (ROW_H - iconSize) / 2, iconSize, ICONS.login)
-        local nameX = 16 + iconSize
-        addText(row, nameX, 0, row.size.w - nameX - buttonW * 2 - 12, ROW_H, account.name, LEFTMID, TEXT)
-        addButton(row, row.size.w - buttonW * 2 - 8, 4, buttonW, ROW_H - 8, nil,
+        if isCurrent then
+            addIcon(row, 5, 4, ICON_BUTTON, ICON_BUTTON, ICONS.current)
+        else
+            addIcon(row, 9, 0, ROW_H / 2, ROW_H, ICONS.login) -- the image is half as wide as it's high
+        end
+        local nameX = 36
+        addText(row, nameX, 0, row.size.w - nameX - ICON_BUTTON * 2 - 12, ROW_H, account.name, LEFTMID, TEXT)
+        addButton(row, row.size.w - ICON_BUTTON * 2 - 8, 4, ICON_BUTTON, ICON_BUTTON, nil,
             function() openAccountForm(account) end, ICONS.edit)
-        addButton(row, row.size.w - buttonW - 4, 4, buttonW, ROW_H - 8, nil, function() askRemove(account) end,
-            ICONS.remove)
+        addButton(row, row.size.w - ICON_BUTTON - 4, 4, ICON_BUTTON, ICON_BUTTON, nil,
+            function() askRemove(account) end, ICONS.remove)
         table.insert(rows, row)
     end
 
-    local scrollBar = TBMenu:spawnScrollBar(holder, #rows, ROW_H)
-    if #rows * ROW_H > listH then
+    if scrolls then
+        local scrollBar = TBMenu:spawnScrollBar(holder, #rows, ROW_H)
         for _, row in ipairs(rows) do row:hide(true) end
         holder.scrollBar = scrollBar
         scrollBar:makeScrollBar(holder, rows, topLayer)
@@ -857,26 +989,22 @@ local function fillList()
 end
 
 refreshList = function()
+    showLoggedIn()
     listHolder:kill(true)
+    releaseKeyboard()
+    fillLock()
     fillList()
     matchWindow()
 end
 
-local half = (bodyW - PAD * 3) / 2
-addButton(footer, PAD, 0, half, BUTTON_H, "Add account", function() openAccountForm() end)
-addButton(footer, PAD * 2 + half, 0, half, BUTTON_H, "Master password", openMasterForm)
+addButton(footer, PAD, 0, bodyW - PAD * 2, BUTTON_H, "Add account", function() openAccountForm() end)
 
 -- Runs on every login, also the game's own login screen's. The game stays on the old account when it fails
 add_hook("login", NAME, function(success)
-    local asked = Manager.asked
-    if success == false then
-        Manager.loggedIn = false
-        if asked then setStatus("Couldn't log in as " .. asked.name .. ": wrong password or no connection") end
-        return
-    end
-    Manager.loggedIn = true
-    Manager.current = asked and asked.name or PlayerInfo.Get().username
-    showLoggedIn()
+    Manager.loggedIn = success ~= false
+    if not Manager.loggedIn then return end
+    Manager.current = Manager.asked and Manager.asked.name or PlayerInfo.Get().username
+    if Manager.locked then return showLoggedIn() end -- a half typed master password stays
     refreshList()
 end)
 
@@ -901,18 +1029,14 @@ end)
 window.killAction = function()
     remove_hooks(NAME)
     if Manager.overlay then Manager.overlay:kill() end
+    releaseKeyboard()
     if ACCOUNT_MANAGER == handle then ACCOUNT_MANAGER = nil end
 end
 function handle.quit() window:kill() end
 
 loadAccounts()
 Manager.current = PlayerInfo.Get().username
-if Manager.locked then
-    setStatus("Locked with your master password")
-elseif #Manager.unread > 0 then
-    setStatus("Couldn't read " .. #Manager.unread .. " saved line(s), kept in the file")
-else
-    showLoggedIn()
+if #Manager.unread > 0 then
+    say("Couldn't read " .. #Manager.unread .. " saved line(s), kept in the file", COLORS.RED)
 end
 refreshList()
-if Manager.locked then openUnlock() end
