@@ -7,8 +7,8 @@ Built for Toribash 5.76 and up.
 
 ## Install
 
-1. Download `account_manager.zip` and unzip it into Toribash's `data/script` folder. You get
-   `data/script/am/am.lua`.
+1. Download `account_manager.zip` and extract only the `am` folder in it into Toribash's `data/script`
+   folder. You get `data/script/am/am.lua`. If `am` ended up inside an `account_manager` folder, move it up.
 2. In game, type `/ls am/am.lua` in chat.
 
 Another folder name works too (`/ls <folder>/am.lua`), also one folder deeper. To move it to
