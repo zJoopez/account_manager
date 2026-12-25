@@ -1,15 +1,14 @@
--- Switching to an account: spectate in a room, log in, make the game remember it
+-- Switching accounts: spectate if in a room, log in, make the game remember it
 
 ---@type AccountManager
 local Manager = ...
 local Window = Manager.Window
 
-local SPECTATE_WAIT = 3 -- seconds for the server to confirm, then the login is tried anyway
+local SPECTATE_WAIT = 3 -- seconds, then the login is tried anyway
 
 ---@class Login
 local Login = {}
 
----@return boolean
 local function inRoom()
     return get_world_state().game_type == 1
 end
@@ -21,21 +20,20 @@ local function mustSpectate()
     return not (me and me.spectator)
 end
 
----@param command string
 local function runSilently(command)
     runCmd(command, false, CMD_ECHO_FORCE_DISABLED)
 end
 
----The game takes /login only in a room and drops it elsewhere, without a message or the login hook. A /connect to
----port 0 on this PC fails at once, but leaves the game in room mode until a new free play game starts
+---The game only takes /login in a room. A /connect to port 0 fails at once, but leaves the game in room mode until a
+---new free play game starts
 ---@param account SavedAccount
 local function sendLogin(account)
     local solo = not inRoom()
     if solo then runSilently("connect 127.0.0.1 0") end
     Manager.loggedIn = nil -- set by the login hook during the command
-    -- silent: the password would show in chat and chat logs
+    -- silent: the password would show in chat
     runSilently("login " .. account.name .. " " .. account.pass)
-    -- login alone lasts until the next server: joining one logs in with the remembered account
+    -- without this the login only lasts until the next server
     if Manager.loggedIn then runSilently("rememberme") end
     if solo then start_new_game() end
 end
@@ -55,7 +53,7 @@ local function switchTo(account)
         Manager.asked = nil
         if Manager.loggedIn then return end
         Window.showLoggedIn()
-        -- not in the login hook: chat is silenced during the command
+        -- not in the login hook: chat is silenced then
         Manager.say(Manager.loggedIn == false and "Couldn't log in: wrong password or no connection"
             or "The game didn't take the login, try again", COLORS.RED)
     end, function()
@@ -67,7 +65,7 @@ end
 function Login.start(account)
     if Manager.asked or Manager.overlay then return end
     local name, current = account.name:lower(), Manager.current
-    -- already on it. The game's own name too: after a logout in its menu, Manager.current can be out of date
+    -- already on it. The game's name too: after a logout in its menu, Manager.current is out of date
     if name == current:lower() and name == PlayerInfo.Get().username:lower() then return end
     if current == "" or Manager.Storage.find(current) then return switchTo(account) end
     Manager.Dialogs.ask(current .. " isn't in the list, and the game will forget its password. Switch to " ..

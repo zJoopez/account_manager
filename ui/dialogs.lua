@@ -1,4 +1,4 @@
--- What opens over the game, one at a time: a question, or a form with text fields
+-- What opens over the game: a question, or a form with text fields
 
 ---@type AccountManager
 local Manager = ...
@@ -11,7 +11,7 @@ local FORM_W, LABEL_W, FIELD_STEP = 420, 110, 40
 ---@class Dialogs
 local Dialogs = {}
 
----Opens the one overlay, none while another is open or a switch is on its way. It closes with the window
+---Opens nothing while another overlay is open or a login is on its way
 ---@param spawn fun(): UIElement
 ---@return UIElement? overlay
 local function openOverlay(spawn)
@@ -28,9 +28,7 @@ local function openOverlay(spawn)
     return overlay
 end
 
----The game's confirm popup. Enter and Esc answer it too
----@param question string
----@param onYes function
+---The game's confirm popup, Enter and Esc answer it too
 ---@param onNo function?
 function Dialogs.ask(question, onYes, onNo)
     local overlay = openOverlay(function()
@@ -41,7 +39,7 @@ function Dialogs.ask(question, onYes, onNo)
         overlay:kill()
         if action then action() end
     end
-    -- the game opens chat on any Enter a focused text field doesn't take, so a hidden one takes it
+    -- Enter opens chat unless a focused text field takes it: a hidden one does
     local field = overlay:addChild({ size = { 1, 1 }, textfield = true, textfieldsingleline = true })
     field:addCustomDisplay(function() field.keyboard = true end) -- any click takes the focus off it
     field:addEnterAction(function() answer(onYes) end)
@@ -90,7 +88,7 @@ function Dialogs.openForm(options)
     end
     local noteLine = Widgets.addText(box, PAD, 42 + #fields * FIELD_STEP, w - PAD * 2, 26, options.note or "")
 
-    -- any click takes the focus off the fields, and typing would then play the game behind the form
+    -- a click takes the focus off the fields, and typing would play the game behind the form
     local function refocus()
         for i, field in ipairs(fields) do
             if field.textfieldstr[1] == "" or i == #fields then return focusField(field) end
@@ -133,7 +131,7 @@ function Dialogs.openForm(options)
         local following = fields[i + 1]
         if #fields > 1 then field:addTabSwitch(following or fields[1]) end
         field:addEnterAction(following and function() focusField(following) end or confirm)
-        -- on the release: the game's menu opens on it too, and only a focused field stops that
+        -- on the release: the game's menu opens on it, unless a field has the focus
         field:addKeyboardHandlers(nil, function(key)
             if key == ESC then close() end
         end)

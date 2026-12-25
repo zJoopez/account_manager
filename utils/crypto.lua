@@ -1,4 +1,4 @@
--- Encryption: SHA-256, its HMAC as cipher and check, PBKDF2 for the key. Plain Lua, the game has none of its own
+-- Encryption in plain Lua, the game has none: SHA-256, its HMAC as cipher and check, PBKDF2 for the key
 
 local band, bxor, ror, rshift, tobit = bit.band, bit.bxor, bit.ror, bit.rshift, bit.tobit
 
@@ -14,7 +14,7 @@ local K = {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 }
 
----Bit calls are the slow part, so sums stand in for some of SHA-256's. They stay far under 2^51, the most bit takes
+---Sums replace some of SHA-256's bit calls, the slow part. They stay far under 2^51, the most bit takes
 ---@param state integer[] 8 words
 ---@param w integer[] the block's 16 words, gets filled up to 64
 ---@return integer[] state
@@ -37,8 +37,6 @@ local function compress(state, w)
     }
 end
 
----@param words integer[]
----@return string
 local function toBytes(words)
     local out = {}
     for i, n in ipairs(words) do
@@ -48,7 +46,6 @@ local function toBytes(words)
     return table.concat(out)
 end
 
----@param text string
 ---@param at integer the block's first byte
 ---@param mask integer? xored into every word
 ---@return integer[] the block's 16 words
@@ -62,7 +59,6 @@ local function toWords(text, at, mask)
     return w
 end
 
----@param text string
 ---@param state integer[]? goes on from this state
 ---@param done integer? bytes that state has already taken
 ---@return integer[] words
@@ -78,7 +74,6 @@ end
 ---@field inner integer[]
 ---@field outer integer[]
 
----@param key string
 ---@return Mac
 local function newMac(key)
     if #key > 64 then key = toBytes(digest(key)) end
@@ -90,29 +85,22 @@ local function newMac(key)
 end
 
 ---@param mac Mac
----@param text string
 ---@return integer[] words
 local function signWords(mac, text)
     return digest(toBytes(digest(text, mac.inner, 64)), mac.outer, 64)
 end
 
 ---@param mac Mac
----@param text string
----@return string
 local function sign(mac, text)
     return toBytes(signWords(mac, text))
 end
 
----A key from a password. The rounds only make it slow, for someone trying out passwords on a copied file
----@param password string
----@param salt string
----@param rounds integer
----@return string
+---A key from a password (PBKDF2). The rounds slow down guessing on a copied file
 local function stretch(password, salt, rounds)
     local mac = newMac(password)
     local u = signWords(mac, salt .. "\0\0\0\1")
     local key = { unpack(u) }
-    ---the block of an 8 word message after the mac's own block
+    -- an 8 word message's block, after the mac's own
     local function block(m)
         return { m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], 0x80000000, 0, 0, 0, 0, 0, 0, 768 }
     end
@@ -124,10 +112,7 @@ local function stretch(password, salt, rounds)
 end
 
 ---Encrypts and decrypts
----@param key string
 ---@param nonce string never the same twice with one key
----@param text string
----@return string
 local function cipher(key, nonce, text)
     local mac, out = newMac(sign(newMac(key), "cipher")), {}
     for at = 1, #text, 32 do
@@ -161,15 +146,14 @@ end
 ---@field salt string
 ---@field key string
 
-local UNLOCK_TIME = 1 -- seconds an unlock may take on the PC that sets the password
+local UNLOCK_TIME = 1 -- seconds, on the PC that sets the password
 local MIN_ROUNDS = 5000
-local SAMPLE = 500 -- rounds timed to find out how many fit in it
+local SAMPLE = 500 -- rounds timed to see how many fit in it
 
----@param password string
 ---@return Vault
 local function newVault(password)
     local salt, fastest = newSalt(), math.huge
-    -- the fastest of three: whatever else the PC does only slows a try down
+    -- the fastest of three: other programs only slow a try down
     for _ = 1, 3 do
         local from = os.clock_real()
         stretch(password, salt, SAMPLE)
@@ -182,7 +166,6 @@ end
 local LOCKED_LINE = "^(locked (%d+) (%x+) (%x+) (%x*)) (%x+)$"
 
 ---@param vault Vault
----@param text string
 ---@return string line
 local function seal(vault, text)
     local nonce = newSalt()
@@ -191,8 +174,6 @@ local function seal(vault, text)
     return line .. " " .. toHex(sign(newMac(vault.key), line))
 end
 
----@param line string
----@param password string
 ---@return Vault? vault nil when the password is wrong or the line damaged
 ---@return string? text
 local function unseal(line, password)

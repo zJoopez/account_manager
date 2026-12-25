@@ -13,21 +13,20 @@ local SCROLLBAR_W = 18
 ---@class List
 local List = {}
 
----The master password's button: bright while one is set, none while the list is locked
+---The master password's button: dimmed while none is set, gone while the list is locked
 local function fillLock()
     lockHolder:kill(true)
     if Manager.locked then return end
     local button = addButton(lockHolder, 0, 0, ICON_BUTTON, ICON_BUTTON, {}, Forms.openMaster)
-    -- no smaller than the button: wide margins in the image
+    -- as big as the button: the image has wide margins
     addIcon(button, 0, 0, ICON_BUTTON, ICON_BUTTON, ICONS.lock, Manager.vault and 1 or 0.4)
     local popup = TBMenu:displayPopup(button, Manager.vault and "Change the master password" or "Set a master password")
     if popup then popup:moveTo(-popup.size.w, ICON_BUTTON + 4) end -- negative x: from the right edge
 end
 
----The master password's field in place of the locked list. It starts with the keyboard, a click elsewhere, Esc or
----F1 gives that back to the game
+---The master password's field. It starts with the keyboard; a click elsewhere, Esc or F1 gives that back to the game
 local function fillUnlock()
-    local panelW, panelH = listHolder.size.w, listH + Widgets.PAD + BUTTON_H -- Add account's place too, hidden now
+    local panelW, panelH = listHolder.size.w, listH + Widgets.PAD + BUTTON_H -- also over Add account
     local panel = listHolder:addChild({ size = { panelW, panelH }, bgColor = { 0, 0, 0, 0.15 } })
     local iconSize, lineH = 48, 30
     local x, w = 20, panelW - 40
@@ -67,8 +66,7 @@ local function fillUnlock()
     end)
 
     field:addEnterAction(confirm)
-    -- F1 on the press: the release then reaches every script's own F1. Esc on the release: the game's menu opens on
-    -- it, and only a focused field stops that
+    -- F1 on the press: its release then reaches the scripts. Esc on the release: that would open the game's menu
     field:addKeyboardHandlers(function(key)
         if key == Widgets.F1 then Widgets.dropFocus(field) end
     end, function(key)
@@ -79,7 +77,6 @@ local function fillUnlock()
 end
 
 ---@param holder UIElement
----@param i integer
 ---@param account SavedAccount
 ---@return UIElement
 local function addRow(holder, i, account)
@@ -93,11 +90,10 @@ local function addRow(holder, i, account)
         pressedColor = { 0, 0, 0, 0.4 },
     })
     row:addMouseUpHandler(function() Manager.Login.start(account) end)
-    -- on the row, not a button: the whole row logs in
     if isCurrent then
         addIcon(row, 5, 4, ICON_BUTTON, ICON_BUTTON, ICONS.current)
     else
-        addIcon(row, 9, 0, ROW_H / 2, ROW_H, ICONS.login) -- the image is half as wide as it's high
+        addIcon(row, 9, 0, ROW_H / 2, ROW_H, ICONS.login) -- half as wide as high
     end
 
     local nameX = 36
@@ -120,7 +116,7 @@ local function fillList()
     end
 
     local view = listHolder:addChild({ bgColor = { 0, 0, 0, 0.15 } })
-    -- toriui doesn't clip: rows partly outside the list are hidden
+    -- toriui doesn't clip: hide rows that are partly outside
     view.reloadListElements = function(self, holder, elements, toReload, enabled, orientation)
         UIElement.reloadListElements(self, holder, elements, toReload, enabled, orientation)
         local top = holder.shift.y + holder.size.h
@@ -131,7 +127,7 @@ local function fillList()
     end
     local scrolls = #Manager.accounts * ROW_H > listH
     local holder = view:addChild({ size = { view.size.w - (scrolls and SCROLLBAR_W or 0), view.size.h } })
-    local topLayer = view:addChild({ size = { 1, 1 } }) -- what makeScrollBar redraws, nothing here
+    local topLayer = view:addChild({ size = { 1, 1 } }) -- makeScrollBar needs one
 
     local rows = {}
     for i, account in ipairs(Manager.accounts) do rows[i] = addRow(holder, i, account) end

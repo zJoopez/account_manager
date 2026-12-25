@@ -33,7 +33,7 @@ local SHOW_W = 60
 local BUTTON = {
     bg = TB_MENU_DEFAULT_DARKER_COLOR, hover = TB_MENU_DEFAULT_LIGHTER_COLOR, pressed = TB_MENU_DEFAULT_DARKEST_COLOR
 }
--- on the darkened panel, where BUTTON's red is lost: MGE's button colors
+-- for the darkened panel, where BUTTON's red is lost
 local PANEL_BUTTON = { bg = TB_MENU_DEFAULT_BG_COLOR, hover = {}, pressed = TB_MENU_DEFAULT_DARKEST_COLOR }
 for i, value in ipairs(TB_MENU_DEFAULT_BG_COLOR) do
     PANEL_BUTTON.hover[i] = value + (TB_MENU_DEFAULT_LIGHTER_COLOR[i] - value) * 0.4
@@ -42,17 +42,11 @@ Widgets.PANEL_BUTTON = PANEL_BUTTON
 
 -- Icons and texts
 
--- A graphics reload makes loaded textures' ids point at nothing, so icons load again then. Weak keys: killed
--- elements drop out
+-- A graphics reload loses the textures, so icons load again then. Weak keys: killed elements drop out
 ---@type table<UIElement, string>
 local icons = setmetatable({}, { __mode = "k" })
 
 ---@param parent UIElement
----@param x number
----@param y number
----@param w number
----@param h number
----@param image string
 ---@param alpha number?
 function Widgets.addIcon(parent, x, y, w, h, image, alpha)
     local element = parent:addChild({ pos = { x, y }, size = { w, h } })
@@ -66,14 +60,13 @@ function Widgets.reloadIcons()
         if element.destroyed then
             icons[element] = nil
         else
-            element.bgImage = nil -- the old id is no longer this image: not unloaded
+            element.bgImage = nil -- the old id isn't this image any more: don't unload it
             element:updateImage(image, nil, true)
         end
     end
 end
 
 ---@param element UIElement
----@param text string
 ---@param align UIElementTextAlign? default CENTERMID
 ---@param scale number? default SMALL_TEXT
 ---@param font FontId? default FONT
@@ -82,11 +75,6 @@ function Widgets.setText(element, text, align, scale, font)
 end
 
 ---@param parent UIElement
----@param x number
----@param y number
----@param w number
----@param h number
----@param text string
 ---@param align UIElementTextAlign?
 ---@param scale number?
 ---@param font FontId?
@@ -100,7 +88,6 @@ end
 -- Buttons
 
 ---@param button UIElement
----@param label string
 local function setLabel(button, label)
     button:addAdaptedText(false, label, nil, nil, FONT, CENTERMID, SMALL_TEXT)
 end
@@ -111,12 +98,7 @@ end
 ---@field style ButtonStyle? default BUTTON
 
 ---@param parent UIElement
----@param x number
----@param y number
----@param w number
----@param h number
 ---@param look ButtonLook
----@param onClick function
 ---@return UIElement
 function Widgets.addButton(parent, x, y, w, h, look, onClick)
     local style = look.style or BUTTON
@@ -139,11 +121,8 @@ function Widgets.addButton(parent, x, y, w, h, look, onClick)
     return button
 end
 
----A text to click, centered in its parent. No background: it brightens under the mouse
+---A centered text to click, brighter under the mouse
 ---@param parent UIElement
----@param y number
----@param text string
----@param onClick function
 function Widgets.addLink(parent, y, text, onClick)
     local w = get_string_length(text, FONT) * SMALL_TEXT + 16
     local link = parent:addChild({
@@ -159,7 +138,7 @@ end
 
 -- The keyboard
 
----toriui keeps killed text fields that had lost focus in its keyboard list, and the game's keys stay blocked
+---toriui can leave killed text fields in its keyboard list, which blocks the game's keys
 function Widgets.releaseKeyboard()
     local dead
     for i = #UIKeyboardHandler, 1, -1 do
@@ -187,7 +166,7 @@ end
 
 -- Text fields
 
----Draws a text field's text as stars while isHidden() holds
+---Draws the text as stars while isHidden()
 ---@param field UIElement
 ---@param isHidden fun(): boolean
 local function maskField(field, isHidden)
@@ -205,13 +184,10 @@ end
 ---@class FieldOptions
 ---@field text string?
 ---@field hint string shown while it's empty
----@field secret boolean? drawn as stars, with a Show button in the width
+---@field secret boolean? drawn as stars, with a Show button
 ---@field style ButtonStyle? the Show button's
 
 ---@param parent UIElement
----@param x number
----@param y number
----@param w number
 ---@param options FieldOptions
 ---@return UIElement
 function Widgets.addField(parent, x, y, w, options)
@@ -232,7 +208,7 @@ function Widgets.addField(parent, x, y, w, options)
 end
 
 ---@param field UIElement
----@return string text pasted text often brings a space or a line end along
+---@return string text without the spaces and line ends pasting brings along
 function Widgets.fieldValue(field)
     return field.textfieldstr[1]:match("^%s*(.-)%s*$")
 end

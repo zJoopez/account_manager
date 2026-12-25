@@ -4,13 +4,12 @@
 local Manager = ...
 local Storage, Dialogs = Manager.Storage, Manager.Dialogs
 
-local GOOD_LENGTH = 12 -- characters: a shorter master password works, with a tip
+local GOOD_LENGTH = 12 -- characters, a shorter master password gets a tip
 
 ---@class Forms
 local Forms = {}
 
 ---Saves the list and shows it again
----@return boolean
 function Forms.applyChange()
     local saved = Storage.save()
     if not saved then Manager.say("Couldn't write accounts.dat, not saved", COLORS.RED) end
@@ -22,7 +21,7 @@ end
 ---@param typed string[]? name and password to go on with
 function Forms.openAccount(account, typed)
     if Manager.locked then return end -- a save would replace the locked list
-    -- the unlock is the one check, as in browsers
+    -- editing shows the saved password without asking: the unlock was the check
     typed = typed or account and { account.name, account.pass } or {}
     Dialogs.openForm({
         title = account and "Edit account" or "Add account",

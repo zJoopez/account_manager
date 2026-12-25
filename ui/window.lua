@@ -1,4 +1,4 @@
--- The window and its fixed parts: title, who's logged in, the places for the list and the buttons, footer
+-- The window and its fixed parts, with places for the list and the buttons
 
 ---@type AccountManager
 local Manager = ...
@@ -7,12 +7,12 @@ local PAD, ROW_H, BUTTON_H, ICON_BUTTON = Widgets.PAD, Widgets.ROW_H, Widgets.BU
 
 local WINDOW_W, WINDOW_H = 360, 484 -- 8 rows
 local TOP, TITLE_H, STATUS_H = 15, 30, 36
-local FOOT_GAP, FOOT_H, BOTTOM = 10, 15, 6 -- title and footer as in Replay Focus
+local FOOT_GAP, FOOT_H, BOTTOM = 10, 15, 6
 
 local window, area = TBMenu:spawnMoveableWindow({
     x = (WIN_W - WINDOW_W) / 2, y = (WIN_H - WINDOW_H) / 2, w = WINDOW_W, h = WINDOW_H
 })
--- interactive: clicks between the buttons don't reach the fight behind
+-- interactive: clicks don't reach the fight behind
 local body = area:addChild({ interactive = true })
 local bodyW, bodyH = body.size.w, body.size.h
 local innerW = bodyW - PAD * 2
@@ -26,7 +26,7 @@ local statusY = TOP + TITLE_H
 local listY = statusY + STATUS_H
 local buttonsY = bodyH - BOTTOM - FOOT_H * 2 - FOOT_GAP - BUTTON_H
 local lockX = bodyW - PAD - 4 - ICON_BUTTON -- above the rows' last button
-local statusX = bodyW - lockX + 6 -- as much room left of the text as the lock takes on the right
+local statusX = bodyW - lockX + 6 -- keeps the text centered beside the lock
 local statusLine = body:addChild({ pos = { statusX, statusY }, size = { bodyW - statusX * 2, STATUS_H } })
 
 ---@class Window
@@ -38,7 +38,6 @@ Window.lockHolder = body:addChild({
 })
 Window.buttonHolder = body:addChild({ pos = { PAD, buttonsY }, size = { innerW, BUTTON_H } }) -- hidden while locked
 
----@param text string
 function Window.setStatus(text)
     Widgets.setText(statusLine, text, CENTERMID, Widgets.TEXT)
 end
@@ -48,7 +47,7 @@ function Window.showLoggedIn()
     Window.setStatus(#Manager.accounts > 0 and "Click an account to log in" or "Not logged in")
 end
 
----After a rebuild or F1: new elements start shown even under a hidden window, and show() brings the buttons back
+---New elements and show() bring back parts that should stay hidden
 function Window.matchParts()
     if not window.displayed then
         Window.listHolder:hide()
@@ -64,9 +63,8 @@ function Window.toggle()
     Window.matchParts()
 end
 
----Runs fn on the third frame, after new text has been drawn: the game stands still during fn
----@param fn function
----@param waitWhile (fun(): boolean?)? holds the count back while it returns true
+---Runs fn on the third frame, so new text is drawn before the game stands still
+---@param waitWhile (fun(): boolean?)? holds fn back while true
 function Window.afterDraw(fn, waitWhile)
     local frames = 0
     add_hook("draw2d", Manager.HOOKS, function()
