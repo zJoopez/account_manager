@@ -47,6 +47,11 @@ Widgets.PANEL_BUTTON = PANEL_BUTTON
 local icons = setmetatable({}, { __mode = "k" })
 
 ---@param parent UIElement
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param image string
 ---@param alpha number?
 function Widgets.addIcon(parent, x, y, w, h, image, alpha)
     local element = parent:addChild({ pos = { x, y }, size = { w, h } })
@@ -67,6 +72,7 @@ function Widgets.reloadIcons()
 end
 
 ---@param element UIElement
+---@param text string
 ---@param align UIElementTextAlign? default CENTERMID
 ---@param scale number? default SMALL_TEXT
 ---@param font FontId? default FONT
@@ -75,6 +81,11 @@ function Widgets.setText(element, text, align, scale, font)
 end
 
 ---@param parent UIElement
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param text string
 ---@param align UIElementTextAlign?
 ---@param scale number?
 ---@param font FontId?
@@ -88,6 +99,7 @@ end
 -- Buttons
 
 ---@param button UIElement
+---@param label string
 local function setLabel(button, label)
     button:addAdaptedText(false, label, nil, nil, FONT, CENTERMID, SMALL_TEXT)
 end
@@ -98,7 +110,12 @@ end
 ---@field style ButtonStyle? default BUTTON
 
 ---@param parent UIElement
+---@param x number
+---@param y number
+---@param w number
+---@param h number
 ---@param look ButtonLook
+---@param onClick function
 ---@return UIElement
 function Widgets.addButton(parent, x, y, w, h, look, onClick)
     local style = look.style or BUTTON
@@ -123,6 +140,9 @@ end
 
 ---A centered text to click, brighter under the mouse
 ---@param parent UIElement
+---@param y number
+---@param text string
+---@param onClick function
 function Widgets.addLink(parent, y, text, onClick)
     local w = get_string_length(text, FONT) * SMALL_TEXT + 16
     local link = parent:addChild({
@@ -188,6 +208,9 @@ end
 ---@field style ButtonStyle? the Show button's
 
 ---@param parent UIElement
+---@param x number
+---@param y number
+---@param w number
 ---@param options FieldOptions
 ---@return UIElement
 function Widgets.addField(parent, x, y, w, options)

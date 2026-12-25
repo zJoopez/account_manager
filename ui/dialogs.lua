@@ -29,6 +29,8 @@ local function openOverlay(spawn)
 end
 
 ---The game's confirm popup, Enter and Esc answer it too
+---@param question string
+---@param onYes function
 ---@param onNo function?
 function Dialogs.ask(question, onYes, onNo)
     local overlay = openOverlay(function()

@@ -38,6 +38,7 @@ Window.lockHolder = body:addChild({
 })
 Window.buttonHolder = body:addChild({ pos = { PAD, buttonsY }, size = { innerW, BUTTON_H } }) -- hidden while locked
 
+---@param text string
 function Window.setStatus(text)
     Widgets.setText(statusLine, text, CENTERMID, Widgets.TEXT)
 end
@@ -64,6 +65,7 @@ function Window.toggle()
 end
 
 ---Runs fn on the third frame, so new text is drawn before the game stands still
+---@param fn function
 ---@param waitWhile (fun(): boolean?)? holds fn back while true
 function Window.afterDraw(fn, waitWhile)
     local frames = 0

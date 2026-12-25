@@ -10,6 +10,7 @@ local GOOD_LENGTH = 12 -- characters, a shorter master password gets a tip
 local Forms = {}
 
 ---Saves the list and shows it again
+---@return boolean
 function Forms.applyChange()
     local saved = Storage.save()
     if not saved then Manager.say("Couldn't write accounts.dat, not saved", COLORS.RED) end

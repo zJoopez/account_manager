@@ -77,6 +77,7 @@ local function fillUnlock()
 end
 
 ---@param holder UIElement
+---@param i integer
 ---@param account SavedAccount
 ---@return UIElement
 local function addRow(holder, i, account)

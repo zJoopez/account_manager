@@ -9,6 +9,7 @@ local SPECTATE_WAIT = 3 -- seconds, then the login is tried anyway
 ---@class Login
 local Login = {}
 
+---@return boolean
 local function inRoom()
     return get_world_state().game_type == 1
 end
@@ -20,6 +21,7 @@ local function mustSpectate()
     return not (me and me.spectator)
 end
 
+---@param command string
 local function runSilently(command)
     runCmd(command, false, CMD_ECHO_FORCE_DISABLED)
 end

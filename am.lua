@@ -6,11 +6,14 @@ require("toriui.uielement")
 
 local FILE = "am" -- the script's file and folder
 
+---@param text string
+---@param color integer
 local function say(text, color)
     echo(("^%02d[AccountManager] ^%02d%s"):format(COLORS.BLOSSOM, color, text))
 end
 
 -- The game doesn't tell a script its own path: look for this file in data/script's folders, also one level deeper
+---@return string
 local function findFolder()
     local function has(dir) return Files.Exists(dir .. FILE .. ".lua") end
     if has(FILE .. "/") then return FILE .. "/" end
