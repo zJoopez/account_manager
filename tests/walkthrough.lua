@@ -96,10 +96,11 @@ local f = io.open(DAT, "w"); f:close()
 -- the script's own state, through the debug library the game doesn't have
 function M() local f, i = HOOKS.login.account_manager, 1
     while true do local n, v = debug.getupvalue(f, i); if n == "Manager" then return v end; if not n then error("no Manager") end; i = i + 1 end end
-local function run() -- the key made quickly: how it's made is checked on its own
-    local h = assert(io.open(SCRIPT_REL, "r")); local code = h:read("*a"); h:close()
+PATCH = function(path, code) -- the key made quickly: how it's made is checked on its own
+    if not path:find("crypto.lua", 1, true) then return code end
     local n, m; code, n = code:gsub("MIN_ROUNDS = 5000", "MIN_ROUNDS = 5"); code, m = code:gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 ")
-    local l; code, l = code:gsub("SAMPLE = 500 ", "SAMPLE = 1 "); assert(n == 1 and m == 1 and l == 1); assert(loadstring(code, "@am.lua"))() end
+    local l; code, l = code:gsub("SAMPLE = 500 ", "SAMPLE = 1 "); assert(n == 1 and m == 1 and l == 1); return code end
+local function run() assert(loadfile(SCRIPT_REL))() end
 -- what another script can find: everything reachable from a global, without the debug library
 local function reach(secret)
     local seen, todo = {}, { { _G, "_G" } }
@@ -409,11 +410,18 @@ eq(again, #LOADED, "reloaded without unloading"); eq(again, 3 * #M().accounts + 
 -- the folder: found one level down when not under its own name
 local exists, folders = Files.Exists, get_folders
 get_folders = function(dir) if dir == "data/script" then return { ".git", "a", "zips" } elseif dir == "data/script/zips" then return { "x", "am" } end return {} end
-Files.Exists = function(path) return path == "zips/am/am.lua" end
+Files.Exists = function(path) return path:find("^zips/am/") ~= nil end
 run(); click("Add account"); typeText("Moved"); key(13); typeText("m"); key(13)
 local fh = io.open("zips/am/accounts.dat", "rb"); ok(fh and fh:read("*a"):find("Moved "), "saved in the found folder"); if fh then fh:close() end
 Files.Exists, get_folders = exists, folders
 run(); eq(#M().accounts, 1, "own folder first"); ok(not dat():find("Moved"), "own list untouched")
+
+-- a file is missing: says so, the open window and the list stay as they are
+do
+    local list, open = dat(), ACCOUNT_MANAGER; chat = {}
+    Files.Exists = function(path) return path ~= "am/ui/list.lua" and exists(path) end; run(); Files.Exists = exists
+    ok(said("Some files are missing"), "missing file: says so"); eq(ACCOUNT_MANAGER, open, "the open one stays"); eq(#UIElementManager, before + 1, "no second window"); eq(dat(), list, "list untouched")
+end
 
 -- quit
 click("Add account"); ACCOUNT_MANAGER.quit()

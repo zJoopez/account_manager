@@ -6,10 +6,18 @@ REAL_OPEN = realOpen -- for checks on real files, outside the box
 package.path = ROOT .. "/?.lua"
 realDofile(ROOT .. "/system/system_defines.lua")
 utf8 = setmetatable({ len = function(s) local _, n = s:gsub("[^\128-\191]", "") return n end }, { __index = string })
+-- as the game's: from data/script. PATCH(path, code) can change a file's code first
+loadfile = function(path)
+    local file = io.open(path, "r")
+    if not file then return nil, "cannot open " .. path end
+    local code = file:read("*a")
+    file:close()
+    return loadstring(PATCH and PATCH(path, code) or code, "@" .. path)
+end
 io.open = function(path, mode)
     local boxed = BOX .. path:gsub("[/\\]", "_")
     if (mode or "r"):find("[wa+]") or path:find("%.dat$") then return realOpen(boxed, mode) end
-    local own = path:match("^am/(.+%.lua)$")
+    local own = path:match("^am/(.+%.lua)$") or path:match("^zips/am/(.+%.lua)$")
     return realOpen(boxed, mode) or (own and realOpen(REPO .. own, mode)) or realOpen(ROOT .. "/" .. path, mode)
 end
 bit = bit or {}

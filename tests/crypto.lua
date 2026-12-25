@@ -53,11 +53,11 @@ local function eq(a, b, what)
     end
 end
 
--- the section between these comments, with a fast key: how many rounds is checked on its own
-local file = assert(REAL_OPEN(REPO .. "am.lua", "r"))
+-- everything in the file, not only what it returns, with a fast key: how many rounds is checked on its own
+local file = assert(REAL_OPEN(REPO .. "utils/crypto.lua", "r"))
 local source = file:read("*a")
 file:close()
-local code = source:sub(source:find("-- Encryption:", 1, true), source:find("-- Saved list", 1, true) - 1)
+local code = source:sub(1, source:find("\nreturn {", 1, true))
 code = (code:gsub("MIN_ROUNDS = 5000", "MIN_ROUNDS = 50"):gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 "):gsub("SAMPLE = 500 ", "SAMPLE = 5 "))
 local C = assert(loadstring(code .. "\nreturn { digest = digest, toBytes = toBytes, toHex = toHex, fromHex = fromHex,"
     .. " newMac = newMac, sign = sign, stretch = stretch, cipher = cipher, newSalt = newSalt, newVault = newVault,"
