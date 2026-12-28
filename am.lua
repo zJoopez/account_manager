@@ -12,9 +12,18 @@ local function say(text, color)
     echo(("^%02d[AccountManager] ^%02d%s"):format(COLORS.BLOSSOM, color, text))
 end
 
--- The game doesn't tell a script its own path: look for this file in data/script's folders, also one level deeper
+---This file's path from data/script: an error's text starts with the file its function is written in, so this stays
+---in the entry file. nil for a path over 40 characters: Lua cuts its start
+---@return string?
+local function ownPath()
+    return (tostring(select(2, pcall(function() error("") end))):match("data/script/(.*):%d+:"))
+end
+
+-- This file's own folder. Path too long: look for it in data/script's folders, also one level deeper
 ---@return string
 local function findFolder()
+    local path = ownPath()
+    if path and Files.Exists(path) then return path:gsub("\\", "/"):match("^.*/") or "" end
     local function has(dir) return Files.Exists(dir .. FILE .. ".lua") end
     if has(FILE .. "/") then return FILE .. "/" end
     for _, name in ipairs(get_folders("data/script") or {}) do

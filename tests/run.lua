@@ -5,9 +5,12 @@
 ROOT = arg[1] or ".."
 REPO = "./"
 BOX = (os.getenv("TEMP") or ".") .. "/account_manager_test_"
+LONG = ("f"):rep(29) -- zips/<LONG>/am.lua: 41 characters, one too many for the script to know its path
 
 local function clean()
-    for _, name in ipairs({ "am_accounts.dat", "am_accounts_backup.dat", "zips_am_accounts.dat", "zips_am_accounts_backup.dat" }) do os.remove(BOX .. name) end
+    for _, folder in ipairs({ "am", "renamed", "zips_" .. LONG }) do
+        for _, name in ipairs({ "_accounts.dat", "_accounts_backup.dat" }) do os.remove(BOX .. folder .. name) end
+    end
 end
 
 clean()

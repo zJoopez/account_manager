@@ -100,7 +100,7 @@ PATCH = function(path, code) -- the key made quickly: how it's made is checked o
     if not path:find("crypto.lua", 1, true) then return code end
     local n, m; code, n = code:gsub("MIN_ROUNDS = 5000", "MIN_ROUNDS = 5"); code, m = code:gsub("UNLOCK_TIME = 1 ", "UNLOCK_TIME = 0 ")
     local l; code, l = code:gsub("SAMPLE = 500 ", "SAMPLE = 1 "); assert(n == 1 and m == 1 and l == 1); return code end
-local function run() assert(loadfile(SCRIPT_REL))() end
+local function run(path) assert(loadfile(path or SCRIPT_REL))() end
 -- what another script can find: everything reachable from a global, without the debug library
 local function reach(secret)
     local seen, todo = {}, { { _G, "_G" } }
@@ -407,14 +407,23 @@ local again = 0 for _, l in ipairs(LOADED) do if l[2] then again = again + 1 end
 local live = 0 for e in pairs(IMAGES) do if not e.destroyed and IMAGES[e] and e.parent then live = live + 1 end end
 eq(again, #LOADED, "reloaded without unloading"); eq(again, 3 * #M().accounts + 1, "the rows' icons and the lock"); ok(again <= live, "only live icons")
 
--- the folder: found one level down when not under its own name
+-- the folder: the loaded file's own, also beside a copy in am/
+local function addIn(folder, what)
+    run(folder .. "am.lua"); eq(M().folder, folder, what); eq(#M().accounts, 0, what .. ": its own list")
+    click("Add account"); typeText("Moved"); key(13); typeText("m"); key(13)
+    local fh = io.open(folder .. "accounts.dat", "rb"); ok(fh and fh:read("*a"):find("Moved "), what .. ": saved there"); if fh then fh:close() end
+end
 local exists, folders = Files.Exists, get_folders
-get_folders = function(dir) if dir == "data/script" then return { ".git", "a", "zips" } elseif dir == "data/script/zips" then return { "x", "am" } end return {} end
-Files.Exists = function(path) return path:find("^zips/am/") ~= nil end
-run(); click("Add account"); typeText("Moved"); key(13); typeText("m"); key(13)
-local fh = io.open("zips/am/accounts.dat", "rb"); ok(fh and fh:read("*a"):find("Moved "), "saved in the found folder"); if fh then fh:close() end
+get_folders = function() error("searched") end
+addIn("renamed/", "renamed, beside am/")
+run("renamed\\am.lua"); eq(M().folder, "renamed/", "typed with a backslash")
+run(); eq(M().folder, "am/", "am/ again"); eq(#M().accounts, 1, "am/ again: its own list"); ok(not dat():find("Moved"), "am/ list untouched")
+-- a path too long for Lua to tell: searched, also one level down
+get_folders = function(dir) if dir == "data/script" then return { ".git", "a", "zips" } elseif dir == "data/script/zips" then return { "x", LONG } end return {} end
+Files.Exists = function(path) return path:find("^zips/" .. LONG .. "/") ~= nil end
+addIn("zips/" .. LONG .. "/", "path too long")
 Files.Exists, get_folders = exists, folders
-run(); eq(#M().accounts, 1, "own folder first"); ok(not dat():find("Moved"), "own list untouched")
+run()
 
 -- a file is missing: says so, the open window and the list stay as they are
 do
