@@ -233,6 +233,12 @@ gameType, me.spectator, nick, sent = 1, false, "[tag]Zed", {}
 eq(M().current, "Zed", "on Zed"); click("Zed"); ok(shows("Logged in as Zed") and quiet(), "no message"); wait()
 eq(#sent, 0, "already logged in: nothing sent"); eq(me.spectator, false, "still playing"); eq(M().asked, nil, "already logged in: not stuck")
 me.spectator, nick = true, ""; click("Zed"); wait(); eq(commands(), "login Zed Pa^ss%1!, rememberme", "logged out in the game's menu: logs in")
+-- > in a password: the game would cut the command there and write a file named after the rest
+sent = {}; local amy = M().accounts[1]; amy.pass = "~a>#b'&>"; click("Amy"); wait()
+local hidden3 = "\239\191\190" .. "\227\184\128" .. "\239\187\191" -- U+FFFE, U+3E00, U+FEFF
+eq(commands(), "login Amy ~a" .. hidden3 .. "#b'&" .. hidden3 .. ", rememberme", "> hidden from the game's parser, the rest as it is")
+eq(amy.pass, "~a>#b'&>", "saved as typed"); eq(M().current, "Amy", "logged in with >")
+amy.pass = "pw2"; click("Zed"); wait(); quiet()
 gameType, nick = 0, "[tag]Current"
 
 -- a name that's saved already: asks first, Cancel goes back to what was typed

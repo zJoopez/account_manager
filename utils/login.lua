@@ -5,6 +5,9 @@ local Manager = ...
 local Window = Manager.Window
 
 local SPECTATE_WAIT = 3 -- seconds, then the login is tried anyway
+-- The game cuts a command at > and writes a file named after the rest. It finds none in these three characters (swap the
+-- byte order, > swapped, swap back), and makes them > again before it logs in
+local HIDDEN_GREATER = "\239\191\190\227\184\128\239\187\191"
 
 ---@class Login
 local Login = {}
@@ -34,7 +37,7 @@ local function sendLogin(account)
     if solo then runSilently("connect 127.0.0.1 0") end
     Manager.loggedIn = nil -- set by the login hook during the command
     -- silent: the password would show in chat
-    runSilently("login " .. account.name .. " " .. account.pass)
+    runSilently("login " .. account.name .. " " .. account.pass:gsub(">", HIDDEN_GREATER))
     -- without this the login only lasts until the next server
     if Manager.loggedIn then runSilently("rememberme") end
     if solo then start_new_game() end
