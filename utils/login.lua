@@ -17,11 +17,16 @@ local function inRoom()
     return get_world_state().game_type == 1
 end
 
----@return boolean in a room and not spectating: the server doesn't change a player's account
+---At a room's password prompt nobody is listed yet. Not the HUD's own list: a hidden HUD empties it
+---@return boolean in a room's queue: the server doesn't change a player's account
 local function mustSpectate()
     if not inRoom() then return false end
-    local me = QueueList:getCurrentPlayerInfo()
-    return not (me and me.spectator)
+    local me = get_current_netid()
+    for i = 1, #get_bouts() do
+        local player = get_bout_info(i - 1)
+        if player and player.netid == me then return true end
+    end
+    return false
 end
 
 ---@param command string

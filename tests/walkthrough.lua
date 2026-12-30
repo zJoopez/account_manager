@@ -68,7 +68,10 @@ local function put(path, text) local f = io.open(path, "wb"); f:write(text); f:c
 local answer, sent, silenced = true, {}, nil
 local gameType, now = 0, 100
 me, specWorks = { spectator = false }, true
-QueueList = { getCurrentPlayerInfo = function() return me end }
+-- the room's queue: somebody else, then this player unless spectating; nobody at a password prompt (me = nil)
+get_current_netid = function() return 7 end
+get_bouts = function() return not me and {} or me.spectator and { "Other" } or { "Other", "Me" } end
+get_bout_info = function(id) return { netid = id == 1 and 7 or 3 } end
 get_world_state = function() return { game_type = gameType } end
 os.clock_real = function() return now end
 local function commands() local t = {} for i, c in ipairs(sent) do t[i] = c[1]:gsub("%s+$", "") end return table.concat(t, ", ") end
@@ -233,6 +236,8 @@ gameType, me.spectator, nick, sent = 1, false, "[tag]Zed", {}
 eq(M().current, "Zed", "on Zed"); click("Zed"); ok(shows("Logged in as Zed") and quiet(), "no message"); wait()
 eq(#sent, 0, "already logged in: nothing sent"); eq(me.spectator, false, "still playing"); eq(M().asked, nil, "already logged in: not stuck")
 me.spectator, nick = true, ""; click("Zed"); wait(); eq(commands(), "login Zed Pa^ss%1!, rememberme", "logged out in the game's menu: logs in")
+me, sent = nil, {}; click("Amy"); wait(); eq(commands(), "login Amy pw2, rememberme", "a room's password prompt: no spectating, no wait")
+me = { spectator = true }; click("Zed"); wait(); quiet()
 -- > in a password: the game would cut the command there and write a file named after the rest
 sent = {}; local amy = M().accounts[1]; amy.pass = "~a>#b'&>"; click("Amy"); wait()
 local hidden3 = "\239\191\190" .. "\227\184\128" .. "\239\187\191" -- U+FFFE, U+3E00, U+FEFF
