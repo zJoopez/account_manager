@@ -40,14 +40,3 @@ password (12 characters or more) helps most. If you forget it, the list can't be
   Without a master password, the passwords in them are only scrambled.
 - With a master password, the list stays encrypted until you unlock it. Only run scripts you trust
   alongside this one.
-
-## Tests
-
-In the repo, not in the zip. From the `am` folder inside `data/script`, with Lua 5.1:
-
-```
-lua5.1 tests/run.lua [another install's data/script folder]
-```
-
-They check the encryption against known answers and click through the window on the game's own UI
-code, with a stand-in game and server. They never read your `accounts.dat`.
